@@ -1,0 +1,11 @@
+@import "../src/app/globals.css";
+@source "../src";
+@source "./";
+
+:root {
+  --font-cuerpo: "Montserrat";
+  --font-titulo-ikigai: "Bebas Neue";
+  --font-logo-ikigai: "Josefin Sans";
+}
+html, body { margin: 0; height: 100%; overflow: hidden; }
+.h-\[calc\(100dvh-60px\)\] { height: calc(100dvh - 60px - var(--barra-demo, 52px)) !important; }

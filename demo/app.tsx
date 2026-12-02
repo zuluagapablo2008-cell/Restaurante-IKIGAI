@@ -1,0 +1,401 @@
+"use client";
+// Demostración de Ikigai: las tres apps reales corriendo sobre un Postgres
+// dentro del navegador, con un selector para cambiar de app y de usuario.
+import { PGlite } from "@electric-sql/pglite";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { Motor, PARSERS } from "./motor";
+import { ContextoRuta } from "./shims/enrutador";
+import { alImprimir, type Ticket } from "./shims/impresion";
+import { clienteDemo, establecerMotor, getSupabase } from "./shims/supabase";
+
+import { Avisos, avisar } from "../src/components/avisos";
+import { EstacionImpresion } from "../src/components/pos/estacion-impresion";
+import { CascaronPOS } from "../src/components/pos/cascaron";
+import { CascaronDueno } from "../src/components/dueno/cascaron";
+import { MarcoCliente } from "../src/components/cliente/marco";
+import { ProveedorCliente } from "../src/components/cliente/proveedor";
+
+import Carta from "../src/app/(cliente)/page";
+import Pedir from "../src/app/(cliente)/pedir/page";
+import SeguimientoPedido from "../src/app/(cliente)/pedido/[id]/page";
+import MisPedidos from "../src/app/(cliente)/mis-pedidos/page";
+import Cuenta from "../src/app/(cliente)/cuenta/page";
+import PaginaMesas from "../src/app/pos/page";
+import PaginaPedido from "../src/app/pos/pedido/[id]/page";
+import PaginaDomicilios from "../src/app/pos/domicilios/page";
+import PaginaCaja from "../src/app/pos/caja/page";
+import PaginaSolicitudes from "../src/app/pos/solicitudes/page";
+import InicioDueno from "../src/app/dueno/page";
+import Reportes from "../src/app/dueno/reportes/page";
+import Aprobaciones from "../src/app/dueno/aprobaciones/page";
+import PaginaAuditoria from "../src/app/dueno/auditoria/page";
+import GestionCarta from "../src/app/dueno/carta/page";
+import Personal from "../src/app/dueno/personal/page";
+import Ajustes from "../src/app/dueno/ajustes/page";
+
+type AreaApp = "cliente" | "pos" | "dueno";
+const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
+  { patron: "/", area: "cliente", Pagina: Carta },
+  { patron: "/pedir", area: "cliente", Pagina: Pedir },
+  { patron: "/pedido/:id", area: "cliente", Pagina: SeguimientoPedido },
+  { patron: "/mis-pedidos", area: "cliente", Pagina: MisPedidos },
+  { patron: "/cuenta", area: "cliente", Pagina: Cuenta },
+  { patron: "/pos", area: "pos", Pagina: PaginaMesas },
+  { patron: "/pos/pedido/:id", area: "pos", Pagina: PaginaPedido },
+  { patron: "/pos/domicilios", area: "pos", Pagina: PaginaDomicilios },
+  { patron: "/pos/caja", area: "pos", Pagina: PaginaCaja },
+  { patron: "/pos/solicitudes", area: "pos", Pagina: PaginaSolicitudes },
+  { patron: "/dueno", area: "dueno", Pagina: InicioDueno },
+  { patron: "/dueno/reportes", area: "dueno", Pagina: Reportes },
+  { patron: "/dueno/aprobaciones", area: "dueno", Pagina: Aprobaciones },
+  { patron: "/dueno/auditoria", area: "dueno", Pagina: PaginaAuditoria },
+  { patron: "/dueno/carta", area: "dueno", Pagina: GestionCarta },
+  { patron: "/dueno/personal", area: "dueno", Pagina: Personal },
+  { patron: "/dueno/ajustes", area: "dueno", Pagina: Ajustes },
+];
+
+function buscarRuta(ruta: string) {
+  const partes = ruta.split("?")[0].split("/").filter(Boolean);
+  for (const r of RUTAS) {
+    const p = r.patron.split("/").filter(Boolean);
+    if (p.length !== partes.length) continue;
+    const params: Record<string, string> = {};
+    if (p.every((s, i) => (s.startsWith(":") ? ((params[s.slice(1)] = partes[i]), true) : s === partes[i]))) return { ...r, params };
+  }
+  return { ...RUTAS[0], params: {} };
+}
+
+const DOM = "staff.ikigai.app";
+const VISTAS = [
+  { id: "cliente", texto: "Cliente", detalle: "App de domicilios", ruta: "/" },
+  { id: "mesero", texto: "Mesero", detalle: "Laura en el celular", ruta: "/pos", usuario: "laura" },
+  { id: "caja", texto: "Caja", detalle: "POS del computador", ruta: "/pos", usuario: "caja" },
+  { id: "dueno", texto: "Dueño", detalle: "Daniel", ruta: "/dueno", usuario: "daniel" },
+] as const;
+type Vista = (typeof VISTAS)[number]["id"];
+
+function Demo() {
+  const [ruta, setRuta] = useState("/");
+  const [vista, setVista] = useState<Vista>("cliente");
+  const historial = useRef<string[]>([]);
+  const lienzo = useRef<HTMLDivElement>(null);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [verImpresora, setVerImpresora] = useState(false);
+  const [verGuia, setVerGuia] = useState(true);
+  const encontrada = useMemo(() => buscarRuta(ruta), [ruta]);
+  const barraDemo = useRef<HTMLDivElement>(null);
+
+  // La pantalla de pedido mide su alto con la ventana; se le descuenta la barra de la demo
+  useEffect(() => {
+    const el = barraDemo.current;
+    if (!el) return;
+    const medir = new ResizeObserver(() => document.documentElement.style.setProperty("--barra-demo", `${el.offsetHeight}px`));
+    medir.observe(el);
+    return () => medir.disconnect();
+  }, []);
+
+  const ir = useCallback((nueva: string, reemplazar = false) => {
+    setRuta((actual) => {
+      if (!reemplazar) historial.current.push(actual);
+      return nueva;
+    });
+    lienzo.current?.scrollTo(0, 0);
+  }, []);
+  const atras = useCallback(() => setRuta(historial.current.pop() ?? "/"), []);
+
+  useEffect(
+    () =>
+      alImprimir((t) => {
+        setTickets((l) => [t, ...l].slice(0, 30));
+        avisar("Se imprimió un ticket en la impresora de caja", "info");
+      }),
+    [],
+  );
+
+  async function cambiarVista(v: (typeof VISTAS)[number]) {
+    setVista(v.id);
+    if ("usuario" in v) {
+      const area = v.id === "dueno" ? "dueno" : "pos";
+      await clienteDemo(area).auth.entrarComo(`${v.usuario}@${DOM}`);
+    }
+    historial.current = [];
+    ir(v.ruta, true);
+  }
+
+  // Si el usuario navega a otra app desde los enlaces, se mueve el selector
+  const areaPrevia = useRef(encontrada.area);
+  useEffect(() => {
+    if (areaPrevia.current === encontrada.area) return;
+    areaPrevia.current = encontrada.area;
+    if (encontrada.area === "cliente") setVista("cliente");
+    if (encontrada.area === "dueno") setVista("dueno");
+  }, [encontrada.area]);
+
+  const { Pagina, area, params } = encontrada;
+  const pagina = <Pagina key={ruta} />;
+  let contenido: ReactNode;
+  if (area === "cliente")
+    contenido = (
+      <ProveedorCliente>
+        <MarcoCliente>{pagina}</MarcoCliente>
+      </ProveedorCliente>
+    );
+  else if (area === "pos") contenido = <CascaronPOS>{pagina}</CascaronPOS>;
+  else contenido = <CascaronDueno>{pagina}</CascaronDueno>;
+
+  return (
+    <ContextoRuta.Provider value={{ ruta, params, ir, atras }}>
+      <div className="flex h-dvh flex-col">
+        <div ref={barraDemo} className="z-40 flex shrink-0 items-center gap-2 overflow-x-auto bg-[#0b0b0b] px-3 py-2 text-white sin-barra">
+          <span className="hidden shrink-0 pr-2 text-xs font-semibold text-white/50 md:block">Demostración</span>
+          {VISTAS.map((v) => (
+            <button
+              key={v.id}
+              onClick={() => cambiarVista(v)}
+              className={`shrink-0 rounded-xl px-3 py-1.5 text-left transition ${vista === v.id ? "fondo-dorado text-white" : "bg-white/10 text-white/80 hover:bg-white/15"}`}
+            >
+              <span className="block text-sm font-bold leading-tight">{v.texto}</span>
+              <span className="hidden text-[0.65rem] leading-tight opacity-80 sm:block">{v.detalle}</span>
+            </button>
+          ))}
+          <span className="flex-1" />
+          <button onClick={() => setVerImpresora(true)} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/15">
+            Impresora{tickets.length ? ` · ${tickets.length}` : ""}
+          </button>
+          <button onClick={() => setVerGuia(true)} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/15">
+            Guía
+          </button>
+        </div>
+        <div ref={lienzo} className="relative min-h-0 flex-1 overflow-y-auto">
+          {contenido}
+        </div>
+      </div>
+      <EstacionOculta />
+      <Avisos />
+
+      {verGuia && (
+        <Hoja alCerrar={() => setVerGuia(false)} titulo="Cómo probar la demostración">
+          <ol className="space-y-3 text-sm">
+            <li>
+              <b>1. Cliente.</b> Elige platos, toca Ver mi pedido y crea una cuenta con cualquier correo. Pide a domicilio con pago en efectivo.
+            </li>
+            <li>
+              <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y mira la comanda en la Impresora. Vuelve a Cliente y verás el pedido En preparación.
+            </li>
+            <li>
+              <b>3. Mesero.</b> Abre una mesa libre, agrega platos y envíalos a cocina. Prueba Anular: queda esperando aprobación.
+            </li>
+            <li>
+              <b>4. Dueño.</b> Aprueba o rechaza la anulación, mira el tablero, los reportes del último mes y la auditoría.
+            </li>
+          </ol>
+          <p className="mt-4 rounded-xl bg-marmol p-3 text-xs text-humo">
+            Todo corre con la base de datos y las reglas de seguridad reales, dentro de tu navegador. Las ventas del último mes son datos de prueba
+            y todo vuelve a empezar al recargar la página. Usuarios para entrar a mano: daniel, admin, caja, laura y pedro, todos con clave 123456.
+          </p>
+          <button onClick={() => setVerGuia(false)} className="fondo-dorado mt-4 w-full rounded-xl py-3 font-semibold text-white">
+            Empezar
+          </button>
+        </Hoja>
+      )}
+
+      {verImpresora && (
+        <Hoja alCerrar={() => setVerImpresora(false)} titulo="Impresora térmica de caja">
+          <p className="mb-3 text-sm text-humo">Así salen en papel de 80 mm las comandas, precuentas, comprobantes y cierres de caja.</p>
+          {tickets.length === 0 && <p className="py-8 text-center text-sm text-humo">Todavía no se ha impreso nada.</p>}
+          <div className="space-y-4">
+            {tickets.map((t) => (
+              <div key={t.id}>
+                <p className="mb-1 text-xs text-humo">{t.hora.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" })}</p>
+                <iframe
+                  title={`Ticket ${t.id}`}
+                  srcDoc={t.html}
+                  className="mx-auto block h-[420px] w-[310px] rounded-lg border border-arena bg-white shadow"
+                  onLoad={(e) => {
+                    try {
+                      const f = e.currentTarget;
+                      const h = f.contentDocument?.documentElement.scrollHeight;
+                      if (h) f.style.height = `${h + 8}px`;
+                    } catch {
+                      // el marco no deja medir, se queda con la altura fija
+                    }
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </Hoja>
+      )}
+    </ContextoRuta.Provider>
+  );
+}
+
+// Simula el computador de caja que imprime las comandas
+function EstacionOculta() {
+  const [lista, setLista] = useState(false);
+  useEffect(() => {
+    clienteDemo("impresora")
+      .auth.entrarComo(`caja@${DOM}`)
+      .then(() => setLista(true));
+  }, []);
+  if (!lista) return null;
+  return (
+    <div className="hidden">
+      <EstacionImpresion supabase={getSupabase("impresora")} activa />
+    </div>
+  );
+}
+
+function Hoja({ titulo, alCerrar, children }: { titulo: string; alCerrar: () => void; children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={alCerrar}>
+      <div className="animar-entrada max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <h2 className="titulo text-3xl">{titulo}</h2>
+          <button onClick={alCerrar} className="text-2xl leading-none text-humo" aria-label="Cerrar">
+            ×
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Arranque
+// ---------------------------------------------------------------------
+function prepararNavegador(motor: Motor) {
+  // El marco de la página puede bloquear localStorage y confirm
+  try {
+    window.localStorage.setItem("ikigai-prueba", "1");
+  } catch {
+    const mem = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      value: {
+        getItem: (k: string) => mem.get(k) ?? null,
+        setItem: (k: string, v: string) => void mem.set(k, String(v)),
+        removeItem: (k: string) => void mem.delete(k),
+        clear: () => mem.clear(),
+      },
+    });
+  }
+  window.localStorage.removeItem("ikigai-carrito");
+  window.localStorage.setItem("ikigai-estacion-impresion", "0");
+  window.confirm = () => true;
+
+  // La ruta del servidor que crea personal, hecha aquí con la misma regla: solo el dueño
+  const fetchOriginal = window.fetch.bind(window);
+  window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
+    if (!url.endsWith("/api/personal")) return fetchOriginal(entrada, init);
+    const responder = (cuerpo: object, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json" } });
+    const token = new Headers(init?.headers).get("Authorization")?.replace("Bearer demo-", "") ?? "";
+    const quien = await motor.db.query<{ rol: string }>("select rol from public.perfiles where id::text = $1 and activo", [token]);
+    if (quien.rows[0]?.rol !== "dueno") return responder({ error: "No autorizado" }, 401);
+    const b = JSON.parse(String(init?.body ?? "{}"));
+    if (init?.method === "PATCH") {
+      if (String(b.clave ?? "").length < 6) return responder({ error: "La clave debe tener al menos 6 caracteres" }, 400);
+      await motor.db.query("update auth.users set clave = $1 where id::text = $2", [b.clave, b.id]);
+      return responder({ ok: true });
+    }
+    const usuario = String(b.usuario ?? "").trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) return responder({ error: "El usuario debe tener de 3 a 30 letras o números, sin espacios" }, 400);
+    if (String(b.clave ?? "").length < 6) return responder({ error: "La clave debe tener al menos 6 caracteres" }, 400);
+    if (!b.nombre) return responder({ error: "Escribe el nombre" }, 400);
+    const ya = await motor.db.query("select 1 from auth.users where email = $1", [`${usuario}@${DOM}`]);
+    if (ya.rows.length) return responder({ error: "Ese usuario ya existe" }, 400);
+    const id = await motor.crearUsuario(`${usuario}@${DOM}`, b.clave, { rol: b.rol, usuario }, { nombre: b.nombre });
+    motor.avisarCambio();
+    return responder({ id });
+  };
+}
+
+function desdeBase64(texto: string) {
+  const bin = atob(texto.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes]);
+}
+
+async function descargar(archivo: string, alAvanzar: (bytes: number) => void) {
+  const r = await fetch(archivo);
+  if (!r.ok || !r.body) throw new Error(`No se pudo cargar ${archivo}`);
+  const lector = r.body.getReader();
+  const partes: Uint8Array[] = [];
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    partes.push(value);
+    alAvanzar(value.length);
+  }
+  return new Blob(partes as BlobPart[]);
+}
+
+// Mueve las fechas de prueba para que "hoy" siempre tenga movimiento
+async function actualizarFechas(db: PGlite) {
+  const r = await db.query<{ dias: number }>(
+    "select ((now() at time zone 'America/Bogota')::date - (generado at time zone 'America/Bogota')::date) as dias from auth.demo_info",
+  );
+  const dias = r.rows[0]?.dias ?? 0;
+  if (dias > 0) {
+    const columnas: Record<string, string[]> = {
+      pedidos: ["created_at", "aceptado_at", "listo_at", "despachado_at", "cerrado_at", "anulado_at"],
+      pedido_items: ["created_at", "anulado_at"],
+      comandas: ["created_at", "impresa_at"],
+      pagos: ["created_at"],
+      cajas: ["abierta_at", "cerrada_at"],
+      solicitudes: ["created_at", "resuelto_at"],
+      auditoria: ["created_at"],
+      mensajes: ["created_at", "leido_at"],
+    };
+    await db.exec("alter table public.auditoria disable trigger auditoria_inmutable");
+    for (const [t, cols] of Object.entries(columnas)) {
+      await db.exec(`update public.${t} set ${cols.map((c) => `${c} = ${c} + interval '${dias} days'`).join(", ")}`);
+    }
+    await db.exec("alter table public.auditoria enable trigger auditoria_inmutable");
+  }
+  // Las cuentas abiertas aparecen como recién abiertas
+  await db.exec(`
+    update public.pedidos set created_at = now() - (5 + id % 25) * interval '1 minute' where estado in ('pendiente', 'abierto', 'listo', 'en_camino');
+    update public.pedido_items i set created_at = p.created_at from public.pedidos p where p.id = i.pedido_id and p.estado in ('pendiente', 'abierto', 'listo', 'en_camino');
+    update public.comandas c set created_at = p.created_at, impresa_at = p.created_at from public.pedidos p where p.id = c.pedido_id and p.estado in ('pendiente', 'abierto', 'listo', 'en_camino');
+    update public.solicitudes s set created_at = p.created_at + interval '2 minutes' from public.pedidos p where p.id = s.pedido_id and s.estado = 'pendiente';
+    update public.mensajes m set created_at = p.created_at + interval '1 minute' from public.pedidos p where p.id = m.pedido_id and p.estado = 'pendiente';
+    update public.cajas set abierta_at = now() - interval '3 hours' where estado = 'abierta';
+  `);
+}
+
+async function arrancar() {
+  const barra = document.getElementById("progreso");
+  const texto = document.getElementById("progreso-texto");
+  const total = Number(document.body.dataset.bytes || 20000000);
+  let recibidos = 0;
+  const avanzar = (n: number) => {
+    recibidos += n;
+    const pct = Math.min(99, Math.round((recibidos / total) * 100));
+    if (barra) barra.style.width = `${pct}%`;
+    if (texto) texto.textContent = `Cargando la base de datos · ${(recibidos / 1048576).toFixed(1)} de ${(total / 1048576).toFixed(1)} MB`;
+  };
+  try {
+    const [wasm, datosFs, base] = await Promise.all([
+      descargar("pglite.wasm", avanzar),
+      descargar("pglite-data.txt", avanzar).then(async (b) => desdeBase64(await b.text())),
+      descargar("datos.txt", avanzar).then(async (b) => desdeBase64(await b.text())),
+    ]);
+    if (texto) texto.textContent = "Abriendo Postgres en tu navegador";
+    const wasmModule = await WebAssembly.compile(await wasm.arrayBuffer());
+    const db = await PGlite.create({ wasmModule, fsBundle: datosFs, loadDataDir: base, parsers: PARSERS });
+    await actualizarFechas(db);
+    const motor = new Motor(db);
+    establecerMotor(motor);
+    prepararNavegador(motor);
+    document.getElementById("carga")?.remove();
+    createRoot(document.getElementById("app")!).render(<Demo />);
+  } catch (e) {
+    if (texto) texto.textContent = `No se pudo abrir la demostración: ${(e as Error).message}`;
+  }
+}
+
+arrancar();

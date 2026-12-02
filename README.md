@@ -169,3 +169,17 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
 - Cómo elige el cliente los rollos y bebidas de los combos. Hoy se escribe en la nota
 - Seguridad de la app del dueño: verificación en dos pasos y alertas al celular
 - Facturación electrónica ante la DIAN, que no está incluida en la propuesta
+
+## Demostración sin servidor
+
+En `demo` hay una versión de las tres apps que corre completa en el navegador:
+un Postgres real dentro de la página con las mismas migraciones, reglas de
+seguridad y funciones, más un mes de ventas de prueba. Sirve para mostrar el
+sistema sin publicar nada. Lo que se hace ahí solo existe en ese navegador y se
+borra al recargar.
+
+```bash
+npm run demo
+```
+
+Eso deja la página lista en `demo/dist`.
