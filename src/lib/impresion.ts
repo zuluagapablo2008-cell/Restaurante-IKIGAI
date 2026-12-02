@@ -1,0 +1,238 @@
+"use client";
+
+// Impresión en la impresora térmica conectada al computador de caja.
+// El navegador imprime en la impresora predeterminada. Para que salga sin
+// ventana de confirmación, Chrome se abre con la opción --kiosk-printing
+// (ver README).
+
+import { cop, fechaHora, NOMBRE_CANAL, NOMBRE_METODO } from "./formato";
+import type { Caja, Comanda, MetodoPago, Pedido, PedidoItem } from "./tipos";
+
+const ANCHO_PAPEL = localAncho();
+
+function localAncho() {
+  if (typeof window === "undefined") return "80mm";
+  return window.localStorage.getItem("ikigai-papel") === "58mm" ? "58mm" : "80mm";
+}
+
+function esc(texto: string | null | undefined) {
+  return (texto ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function documento(cuerpo: string) {
+  const ancho = ANCHO_PAPEL === "58mm" ? "48mm" : "72mm";
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Ikigai</title>
+<style>
+  @page { size: ${ANCHO_PAPEL} auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body { width: ${ancho}; margin: 0 auto; padding: 2mm 0 6mm; font-family: "Courier New", monospace; font-size: 12px; color: #000; }
+  .c { text-align: center; }
+  .g { font-size: 18px; font-weight: bold; }
+  .xg { font-size: 24px; font-weight: bold; }
+  .b { font-weight: bold; }
+  .linea { border-top: 1px dashed #000; margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { vertical-align: top; padding: 1px 0; }
+  td.n { text-align: right; white-space: nowrap; }
+  .item { font-size: 16px; font-weight: bold; margin-top: 4px; }
+  .nota { font-size: 14px; margin-left: 14px; }
+  .inv { background: #000; color: #fff; padding: 2px 4px; }
+</style></head><body>${cuerpo}</body></html>`;
+}
+
+function destino(d: Comanda["detalle"]) {
+  if (d.canal === "mesa") return d.mesa ?? "Mesa";
+  if (d.canal === "app") return d.tipo_entrega === "domicilio" ? "DOMICILIO APP" : "RECOGER APP";
+  const ref = d.referencia_externa ? ` #${d.referencia_externa}` : "";
+  return `${NOMBRE_CANAL[d.canal].toUpperCase()}${ref}`;
+}
+
+export function htmlComanda(c: Comanda, reimpresion = false) {
+  const d = c.detalle;
+  const anulacion = c.tipo === "anulacion";
+  const items = d.items
+    .map(
+      (i) =>
+        `<div class="item">${i.cantidad} x ${esc(i.nombre)}${i.variante && i.variante !== "Entero" ? ` (${esc(i.variante)})` : ""}</div>` +
+        (i.notas ? `<div class="nota">» ${esc(i.notas)}</div>` : ""),
+    )
+    .join("");
+  return documento(`
+    <div class="c b">IKIGAI · COCINA</div>
+    ${anulacion ? `<div class="c xg inv">ANULAR</div>` : ""}
+    ${reimpresion ? `<div class="c b">REIMPRESIÓN</div>` : ""}
+    <div class="c xg">${esc(destino(d))}</div>
+    <div class="c">Pedido ${d.pedido_id} · Comanda ${c.id}</div>
+    <div class="c">${esc(d.fecha)} · ${esc(d.mesero)}</div>
+    ${d.cliente ? `<div class="c">Cliente: ${esc(d.cliente)}</div>` : ""}
+    <div class="linea"></div>
+    ${items}
+    ${d.notas_pedido && !anulacion ? `<div class="linea"></div><div class="b">Nota: ${esc(d.notas_pedido)}</div>` : ""}
+    ${anulacion && d.motivo ? `<div class="linea"></div><div>Motivo: ${esc(d.motivo)}</div>` : ""}
+    <div class="linea"></div>
+  `);
+}
+
+function filasItems(items: PedidoItem[]) {
+  const activos = items.filter((i) => i.estado !== "anulado");
+  return activos
+    .map(
+      (i) =>
+        `<tr><td>${i.cantidad} ${esc(i.nombre)}${i.variante && i.variante !== "Entero" ? ` ${esc(i.variante)}` : ""}</td><td class="n">${cop(i.precio_unitario * i.cantidad)}</td></tr>`,
+    )
+    .join("");
+}
+
+export function htmlPrecuenta(p: Pedido, items: PedidoItem[], mesa: string, propinaSugerida: number) {
+  const base = p.subtotal - p.descuento;
+  const propina = Math.round((base * propinaSugerida) / 100);
+  return documento(`
+    <div class="c g">IKIGAI</div>
+    <div class="c">FUSION FOOD</div>
+    <div class="c b">PRECUENTA · NO ES FACTURA</div>
+    <div class="c">${esc(mesa)} · Pedido ${p.id}</div>
+    <div class="c">${fechaHora(new Date())}</div>
+    <div class="linea"></div>
+    <table>${filasItems(items)}</table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Subtotal</td><td class="n">${cop(p.subtotal)}</td></tr>
+      ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
+      ${p.costo_domicilio ? `<tr><td>Domicilio</td><td class="n">${cop(p.costo_domicilio)}</td></tr>` : ""}
+      <tr><td class="b">Total</td><td class="n b">${cop(base + p.costo_domicilio)}</td></tr>
+      <tr><td>Propina sugerida ${propinaSugerida}%</td><td class="n">${cop(propina)}</td></tr>
+      <tr><td class="b">Total con propina</td><td class="n b">${cop(base + p.costo_domicilio + propina)}</td></tr>
+    </table>
+    <div class="linea"></div>
+    <div class="c" style="font-size:10px">La propina es sugerida y corresponde al ${propinaSugerida}% del valor de la cuenta. Puede ser aceptada, rechazada o modificada por usted.</div>
+    <div class="c" style="font-size:10px">Precios con impuesto al consumo incluido.</div>
+  `);
+}
+
+export function htmlRecibo(
+  p: Pedido,
+  items: PedidoItem[],
+  destinoTexto: string,
+  pagos: { metodo: MetodoPago; monto: number }[],
+  recibido?: number,
+) {
+  const efectivo = pagos.filter((x) => x.metodo === "efectivo").reduce((a, x) => a + x.monto, 0);
+  const cambio = recibido && recibido > efectivo ? recibido - efectivo : 0;
+  return documento(`
+    <div class="c g">IKIGAI</div>
+    <div class="c">FUSION FOOD</div>
+    <div class="c b">COMPROBANTE DE PAGO</div>
+    <div class="c">${esc(destinoTexto)} · Pedido ${p.id}</div>
+    <div class="c">${fechaHora(new Date())}</div>
+    <div class="linea"></div>
+    <table>${filasItems(items)}</table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Subtotal</td><td class="n">${cop(p.subtotal)}</td></tr>
+      ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
+      ${p.costo_domicilio ? `<tr><td>Domicilio</td><td class="n">${cop(p.costo_domicilio)}</td></tr>` : ""}
+      ${p.propina ? `<tr><td>Propina</td><td class="n">${cop(p.propina)}</td></tr>` : ""}
+      <tr><td class="b">TOTAL</td><td class="n b">${cop(p.total)}</td></tr>
+      ${pagos.map((x) => `<tr><td>${NOMBRE_METODO[x.metodo]}</td><td class="n">${cop(x.monto)}</td></tr>`).join("")}
+      ${recibido ? `<tr><td>Recibido</td><td class="n">${cop(recibido)}</td></tr><tr><td>Cambio</td><td class="n">${cop(cambio)}</td></tr>` : ""}
+    </table>
+    <div class="linea"></div>
+    <div class="c">¡Gracias por visitarnos!</div>
+    <div class="c" style="font-size:10px">Este comprobante no es factura electrónica.</div>
+  `);
+}
+
+export function htmlCierreCaja(c: Caja, abiertaPor: string, cerradaPor: string) {
+  const r = c.resumen;
+  const metodos = r
+    ? Object.entries(r.por_metodo)
+        .map(([m, v]) => `<tr><td>${NOMBRE_METODO[m as MetodoPago] ?? m}</td><td class="n">${cop(v as number)}</td></tr>`)
+        .join("")
+    : "";
+  const propinas = r?.propinas_por_mesero
+    .map((x) => `<tr><td>${esc(x.mesero)}</td><td class="n">${cop(x.propina)}</td></tr>`)
+    .join("");
+  return documento(`
+    <div class="c g">IKIGAI</div>
+    <div class="c b">CIERRE DE CAJA #${c.id}</div>
+    <div class="c">Abrió ${esc(abiertaPor)} · ${fechaHora(c.abierta_at)}</div>
+    <div class="c">Cerró ${esc(cerradaPor)} · ${fechaHora(c.cerrada_at)}</div>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Pedidos</td><td class="n">${r?.pedidos ?? 0}</td></tr>
+      <tr><td>Ventas</td><td class="n">${cop(r?.ventas)}</td></tr>
+      <tr><td>Domicilios</td><td class="n">${cop(r?.domicilios)}</td></tr>
+      <tr><td>Propinas</td><td class="n">${cop(r?.propinas)}</td></tr>
+      <tr><td>Descuentos</td><td class="n">${cop(r?.descuentos)}</td></tr>
+      <tr><td class="b">Recaudado</td><td class="n b">${cop(r?.total_recaudado)}</td></tr>
+    </table>
+    <div class="linea"></div>
+    <div class="b">Por método de pago</div>
+    <table>${metodos}</table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Base inicial</td><td class="n">${cop(c.base_inicial)}</td></tr>
+      <tr><td>Efectivo esperado</td><td class="n">${cop(c.efectivo_esperado)}</td></tr>
+      <tr><td>Efectivo contado</td><td class="n">${cop(c.efectivo_contado)}</td></tr>
+      <tr><td class="b">Diferencia</td><td class="n b">${cop(c.diferencia)}</td></tr>
+    </table>
+    <div class="linea"></div>
+    <div class="b">Propinas por mesero</div>
+    <table>${propinas ?? ""}</table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Productos anulados</td><td class="n">${r?.items_anulados ?? 0}</td></tr>
+      <tr><td>Valor anulado</td><td class="n">${cop(r?.valor_anulado)}</td></tr>
+    </table>
+    ${c.notas ? `<div class="linea"></div><div>Notas: ${esc(c.notas)}</div>` : ""}
+    <br><br><div class="c">Firma ____________________</div>
+  `);
+}
+
+// Imprime un documento en un iframe oculto y espera a que termine
+export function imprimirHTML(html: string): Promise<void> {
+  return new Promise((resolve) => {
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+    const fin = () => {
+      setTimeout(() => {
+        iframe.remove();
+        resolve();
+      }, 300);
+    };
+    const doc = iframe.contentDocument;
+    if (!doc || !iframe.contentWindow) {
+      iframe.remove();
+      resolve();
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    const ventana = iframe.contentWindow;
+    let terminado = false;
+    const terminar = () => {
+      if (terminado) return;
+      terminado = true;
+      fin();
+    };
+    ventana.addEventListener("afterprint", terminar);
+    setTimeout(() => {
+      ventana.focus();
+      ventana.print();
+      // Algunos navegadores no disparan afterprint en modo kiosco
+      setTimeout(terminar, 1500);
+    }, 150);
+  });
+}

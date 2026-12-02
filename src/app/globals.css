@@ -1,26 +1,96 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-tinta: #141414;
+  --color-carbon: #1f1d1b;
+  --color-humo: #6b6560;
+  --color-marmol: #f6f3ee;
+  --color-arena: #ebe5dc;
+  --color-oro: #b08d57;
+  --color-oro-claro: #d8bd8a;
+  --color-oro-oscuro: #8a6a3b;
+  --color-salmon: #e8794a;
+  --color-ok: #2f7d4f;
+  --color-alerta: #c2410c;
+  --color-peligro: #b42318;
+  --font-sans: var(--font-cuerpo), system-ui, sans-serif;
+  --font-titulo: var(--font-titulo-ikigai), "Arial Narrow", sans-serif;
+  --font-logo: var(--font-logo-ikigai), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-marmol);
+  color: var(--color-tinta);
+  font-family: var(--font-sans);
+}
+
+.titulo {
+  font-family: var(--font-titulo);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.logo-texto {
+  font-family: var(--font-logo);
+  font-weight: 200;
+  letter-spacing: 0.32em;
+}
+
+.dorado {
+  background: linear-gradient(135deg, #8a6a3b 0%, #d8bd8a 45%, #b08d57 70%, #8a6a3b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.fondo-dorado {
+  background: linear-gradient(135deg, #8a6a3b 0%, #b08d57 50%, #c9a66d 100%);
+}
+
+.fondo-marmol {
+  background-color: #f6f3ee;
+  background-image:
+    radial-gradient(ellipse at 20% 10%, rgba(255, 255, 255, 0.9), transparent 55%),
+    radial-gradient(ellipse at 80% 60%, rgba(220, 212, 200, 0.45), transparent 60%),
+    linear-gradient(115deg, transparent 40%, rgba(200, 190, 178, 0.18) 41%, transparent 43%),
+    linear-gradient(160deg, transparent 62%, rgba(200, 190, 178, 0.14) 63%, transparent 65%);
+}
+
+.sin-barra::-webkit-scrollbar {
+  display: none;
+}
+.sin-barra {
+  scrollbar-width: none;
+}
+
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animar-entrada {
+  animation: entrar 0.2s ease-out;
+}
+
+@keyframes latido {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(194, 65, 12, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(194, 65, 12, 0);
+  }
+}
+.latido {
+  animation: latido 1.6s infinite;
 }

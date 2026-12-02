@@ -1,0 +1,235 @@
+export type Rol = "cliente" | "mesero" | "cajero" | "admin" | "dueno";
+export type Canal = "mesa" | "app" | "rappi" | "didi" | "llevar";
+export type EstadoPedido = "pendiente" | "abierto" | "listo" | "en_camino" | "cerrado" | "anulado" | "rechazado";
+export type EstadoItem = "activo" | "anulacion_pendiente" | "anulado";
+export type MetodoPago = "efectivo" | "tarjeta" | "transferencia" | "nequi" | "wompi" | "rappi" | "didi";
+export type TipoEntrega = "mesa" | "domicilio" | "recoger";
+
+export interface Perfil {
+  id: string;
+  nombre: string;
+  rol: Rol;
+  usuario: string | null;
+  telefono: string | null;
+  activo: boolean;
+  created_at: string;
+}
+
+export interface Configuracion {
+  id: number;
+  nombre_negocio: string;
+  telefono: string | null;
+  direccion: string | null;
+  propina_sugerida: number;
+  impuesto_consumo: number;
+  app_abierta: boolean;
+  mensaje_cerrado: string | null;
+  domicilio_activo: boolean;
+  recoger_activo: boolean;
+  contraentrega_activo: boolean;
+  wompi_activo: boolean;
+  wompi_llave_publica: string | null;
+  pedido_minimo: number;
+}
+
+export interface Categoria {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  orden: number;
+  activo: boolean;
+}
+
+export interface Producto {
+  id: number;
+  categoria_id: number;
+  nombre: string;
+  descripcion: string | null;
+  precio: number;
+  precio_medio: number | null;
+  imagen_url: string | null;
+  etiquetas: string[];
+  activo: boolean;
+  agotado: boolean;
+  en_app: boolean;
+  orden: number;
+}
+
+export interface Promocion {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  porcentaje: number;
+  producto_id: number | null;
+  categoria_id: number | null;
+  dias: number[] | null;
+  hora_inicio: string | null;
+  hora_fin: string | null;
+  desde: string | null;
+  hasta: string | null;
+  solo_app: boolean;
+  activo: boolean;
+}
+
+export interface Mesa {
+  id: number;
+  nombre: string;
+  tipo: "mesa" | "rappi" | "didi" | "llevar";
+  zona: string;
+  orden: number;
+  activo: boolean;
+}
+
+export interface ZonaDomicilio {
+  id: number;
+  nombre: string;
+  costo: number;
+  activo: boolean;
+  orden: number;
+}
+
+export interface Pedido {
+  id: number;
+  canal: Canal;
+  estado: EstadoPedido;
+  tipo_entrega: TipoEntrega;
+  mesa_id: number | null;
+  mesero_id: string | null;
+  cliente_id: string | null;
+  cliente_nombre: string | null;
+  cliente_telefono: string | null;
+  direccion: string | null;
+  referencia_direccion: string | null;
+  zona_id: number | null;
+  costo_domicilio: number;
+  metodo_pago_previsto: MetodoPago | null;
+  paga_con: number | null;
+  referencia_externa: string | null;
+  personas: number | null;
+  notas: string | null;
+  subtotal: number;
+  descuento: number;
+  descuento_motivo: string | null;
+  propina: number;
+  total: number;
+  pagado: boolean;
+  caja_id: number | null;
+  motivo_anulacion: string | null;
+  created_at: string;
+  aceptado_at: string | null;
+  listo_at: string | null;
+  despachado_at: string | null;
+  cerrado_at: string | null;
+  anulado_at: string | null;
+}
+
+export interface PedidoItem {
+  id: number;
+  pedido_id: number;
+  producto_id: number | null;
+  comanda_id: number | null;
+  nombre: string;
+  variante: string | null;
+  precio_unitario: number;
+  precio_original: number;
+  cantidad: number;
+  notas: string | null;
+  estado: EstadoItem;
+  creado_por: string | null;
+  created_at: string;
+  motivo_anulacion: string | null;
+}
+
+export interface ItemComanda {
+  nombre: string;
+  variante: string | null;
+  cantidad: number;
+  notas: string | null;
+}
+
+export interface Comanda {
+  id: number;
+  pedido_id: number;
+  tipo: "comanda" | "anulacion";
+  detalle: {
+    pedido_id: number;
+    canal: Canal;
+    tipo_entrega: TipoEntrega;
+    mesa: string | null;
+    mesero: string;
+    cliente: string | null;
+    referencia_externa: string | null;
+    notas_pedido: string | null;
+    fecha: string;
+    motivo?: string;
+    items: ItemComanda[];
+  };
+  created_at: string;
+  impresa_at: string | null;
+}
+
+export interface Solicitud {
+  id: number;
+  tipo: "anular_item" | "anular_pedido" | "descuento";
+  estado: "pendiente" | "aprobada" | "rechazada";
+  pedido_id: number;
+  item_id: number | null;
+  cantidad: number | null;
+  monto: number | null;
+  motivo: string;
+  solicitado_por: string;
+  created_at: string;
+  resuelto_por: string | null;
+  resuelto_at: string | null;
+  nota_resolucion: string | null;
+}
+
+export interface Caja {
+  id: number;
+  estado: "abierta" | "cerrada";
+  abierta_por: string;
+  abierta_at: string;
+  base_inicial: number;
+  cerrada_por: string | null;
+  cerrada_at: string | null;
+  efectivo_esperado: number | null;
+  efectivo_contado: number | null;
+  diferencia: number | null;
+  resumen: ResumenCaja | null;
+  notas: string | null;
+}
+
+export interface ResumenCaja {
+  por_metodo: Partial<Record<MetodoPago, number>>;
+  pedidos: number;
+  ventas: number;
+  domicilios: number;
+  propinas: number;
+  descuentos: number;
+  total_recaudado: number;
+  propinas_por_mesero: { mesero: string; propina: number; pedidos: number }[];
+  items_anulados: number;
+  valor_anulado: number;
+  pedidos_abiertos: number;
+}
+
+export interface Mensaje {
+  id: number;
+  pedido_id: number;
+  autor_id: string;
+  de_cliente: boolean;
+  texto: string;
+  created_at: string;
+  leido_at: string | null;
+}
+
+export interface Auditoria {
+  id: number;
+  actor_id: string | null;
+  actor_nombre: string | null;
+  actor_rol: string | null;
+  accion: string;
+  pedido_id: number | null;
+  detalle: Record<string, unknown>;
+  created_at: string;
+}
