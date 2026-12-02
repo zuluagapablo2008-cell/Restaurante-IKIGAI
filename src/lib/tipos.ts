@@ -36,6 +36,7 @@ export interface Categoria {
   id: number;
   nombre: string;
   descripcion: string | null;
+  imagen_url: string | null;
   orden: number;
   activo: boolean;
 }

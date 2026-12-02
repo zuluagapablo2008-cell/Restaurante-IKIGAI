@@ -1,0 +1,118 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import type { Session, SupabaseClient } from "@supabase/supabase-js";
+import { useSesion } from "@/lib/hooks";
+import type { Configuracion, Perfil } from "@/lib/tipos";
+
+export interface LineaCarrito {
+  clave: string;
+  producto_id: number;
+  nombre: string;
+  variante: "entero" | "medio";
+  precio: number;
+  cantidad: number;
+  notas: string;
+  imagen_url: string | null;
+}
+
+interface ContextoCliente {
+  supabase: SupabaseClient;
+  session: Session | null;
+  perfil: Perfil | null;
+  cargandoSesion: boolean;
+  salir: () => Promise<void>;
+  config: Configuracion | null;
+  carrito: LineaCarrito[];
+  agregar: (l: Omit<LineaCarrito, "clave">) => void;
+  cambiarCantidad: (clave: string, cantidad: number) => void;
+  vaciar: () => void;
+  totalCarrito: number;
+  unidades: number;
+}
+
+const Contexto = createContext<ContextoCliente | null>(null);
+const CLAVE = "ikigai-carrito";
+
+export function useCliente() {
+  const c = useContext(Contexto);
+  if (!c) throw new Error("useCliente fuera del proveedor");
+  return c;
+}
+
+export function ProveedorCliente({ children }: { children: ReactNode }) {
+  const { supabase, session, perfil, cargando, salir } = useSesion("cliente");
+  const [config, setConfig] = useState<Configuracion | null>(null);
+  const [carrito, setCarrito] = useState<LineaCarrito[]>([]);
+  const [listo, setListo] = useState(false);
+
+  useEffect(() => {
+    try {
+      const g = window.localStorage.getItem(CLAVE);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (g) setCarrito(JSON.parse(g));
+    } catch {
+      // carrito dañado, se ignora
+    }
+    setListo(true);
+  }, []);
+
+  useEffect(() => {
+    if (listo) window.localStorage.setItem(CLAVE, JSON.stringify(carrito));
+  }, [carrito, listo]);
+
+  const cargarConfig = useCallback(async () => {
+    const { data } = await supabase.from("configuracion").select("*").eq("id", 1).single();
+    setConfig(data as Configuracion);
+  }, [supabase]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    cargarConfig();
+    const canal = supabase
+      .channel("config-cliente")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "configuracion" }, cargarConfig)
+      .subscribe();
+    return () => {
+      supabase.removeChannel(canal);
+    };
+  }, [supabase, cargarConfig]);
+
+  const agregar = useCallback((l: Omit<LineaCarrito, "clave">) => {
+    setCarrito((lista) => {
+      const igual = lista.find((x) => x.producto_id === l.producto_id && x.variante === l.variante && x.notas === l.notas);
+      if (igual) return lista.map((x) => (x === igual ? { ...x, cantidad: x.cantidad + l.cantidad } : x));
+      return [...lista, { ...l, clave: `${Date.now()}-${Math.random().toString(36).slice(2)}` }];
+    });
+  }, []);
+
+  const cambiarCantidad = useCallback((clave: string, cantidad: number) => {
+    setCarrito((lista) => (cantidad <= 0 ? lista.filter((x) => x.clave !== clave) : lista.map((x) => (x.clave === clave ? { ...x, cantidad } : x))));
+  }, []);
+
+  const vaciar = useCallback(() => setCarrito([]), []);
+
+  const totalCarrito = carrito.reduce((a, l) => a + l.precio * l.cantidad, 0);
+  const unidades = carrito.reduce((a, l) => a + l.cantidad, 0);
+
+  return (
+    <Contexto.Provider
+      value={{
+        supabase,
+        session,
+        perfil,
+        cargandoSesion: cargando,
+        salir,
+        config,
+        carrito,
+        agregar,
+        cambiarCantidad,
+        vaciar,
+        totalCarrito,
+        unidades,
+      }}
+    >
+      {children}
+    </Contexto.Provider>
+  );
+}

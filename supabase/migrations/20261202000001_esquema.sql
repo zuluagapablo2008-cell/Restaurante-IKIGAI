@@ -154,6 +154,7 @@ create table public.categorias (
   id bigint generated always as identity primary key,
   nombre text not null,
   descripcion text,
+  imagen_url text,
   orden integer not null default 0,
   activo boolean not null default true
 );

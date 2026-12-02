@@ -42,11 +42,11 @@ insert into public.productos (categoria_id, nombre, descripcion, precio, precio_
 
 insert into public.categorias (nombre, descripcion, orden) values ('Rollos de festival', 'Rollos premiados en festivales de sushi', 2);
 insert into public.productos (categoria_id, nombre, descripcion, precio, precio_medio, etiquetas, orden) values
-  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Sao Paulo', 'Rollo apanado relleno de kanikama, queso crema y camarón, con topping de crema de salmón y queso crema al mejor estilo paulista.', 49000, null, '{premiado}', 1),
-  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Tamashi roll', 'Rollo participante del Sushi Master 2023, relleno de salmón, aguacate, vegetales tempura, kanikama crispy y topping de salsa dulce de queso crema y kani crispy desmechado.', 48900, null, '{premiado}', 2),
-  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Kibou roll', 'Rollo participante del Sushi Master 2024, relleno de mix de kani, camarón tempura, queso crema, aguacate y platanito, con topping de salsa dulce de maracuyá y queso crema, hilos de vermicelli, caviar de maracuyá y brotes de tempura. Rollo apanado.', 49900, null, '{premiado}', 3),
-  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Koraru roll', 'Rollo relleno de langostino crispy, mix de cangrejo y aguacate, topping de wakame salad, salmón fresco y falso coral, decorado con flores comestibles.', 51000, null, '{premiado}', 4),
-  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Niwa roll', 'Rollo relleno de mix de cangrejo, anillo de calamar apanado, aguacate, topping de caviar masago, ajonjolí mix y sweet chilli con una decoración de flores comestibles y centro de salmón a la naranja.', 49900, null, '{premiado}', 5);
+  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Sao Paulo', 'Rollo apanado relleno de kanikama, queso crema y camarón, con topping de crema de salmón y queso crema al mejor estilo paulista.', 49000, null, '{festival}', 1),
+  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Tamashi roll', 'Rollo participante del Sushi Master 2023, relleno de salmón, aguacate, vegetales tempura, kanikama crispy y topping de salsa dulce de queso crema y kani crispy desmechado.', 48900, null, '{festival}', 2),
+  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Kibou roll', 'Rollo participante del Sushi Master 2024, relleno de mix de kani, camarón tempura, queso crema, aguacate y platanito, con topping de salsa dulce de maracuyá y queso crema, hilos de vermicelli, caviar de maracuyá y brotes de tempura. Rollo apanado.', 49900, null, '{festival}', 3),
+  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Koraru roll', 'Rollo relleno de langostino crispy, mix de cangrejo y aguacate, topping de wakame salad, salmón fresco y falso coral, decorado con flores comestibles.', 51000, null, '{festival}', 4),
+  ((select id from public.categorias where nombre = 'Rollos de festival'), 'Niwa roll', 'Rollo relleno de mix de cangrejo, anillo de calamar apanado, aguacate, topping de caviar masago, ajonjolí mix y sweet chilli con una decoración de flores comestibles y centro de salmón a la naranja.', 49900, null, '{festival}', 5);
 
 insert into public.categorias (nombre, descripcion, orden) values ('Rollos Ikigai', 'Rollos de autor', 3);
 insert into public.productos (categoria_id, nombre, descripcion, precio, precio_medio, etiquetas, orden) values
@@ -184,3 +184,36 @@ insert into public.productos (categoria_id, nombre, descripcion, precio, precio_
 insert into public.categorias (nombre, descripcion, orden) values ('Margaritas', '2x1 todos los días', 17);
 insert into public.productos (categoria_id, nombre, descripcion, precio, precio_medio, etiquetas, orden) values
   ((select id from public.categorias where nombre = 'Margaritas'), 'Margaritas 2x1', 'Dos margaritas por $39.500. Sabores: coco, maracuyá, kiwi, tamarindo o tradicional. Escribe en la nota los sabores.', 39500, null, '{recomendado}', 1);
+
+-- Fotos de la carta
+update public.categorias set imagen_url = '/fotos/entradas.webp' where nombre = 'Entradas';
+update public.categorias set imagen_url = '/fotos/festival.webp' where nombre = 'Rollos de festival';
+update public.categorias set imagen_url = '/fotos/autor.webp' where nombre = 'Rollos Ikigai';
+update public.categorias set imagen_url = '/fotos/clasicos.webp' where nombre = 'Rollos clásicos';
+update public.categorias set imagen_url = '/fotos/especialidades.webp' where nombre = 'Otras especialidades';
+update public.categorias set imagen_url = '/fotos/ensaladas.webp' where nombre = 'Ensaladas';
+update public.categorias set imagen_url = '/fotos/nigiris.webp' where nombre = 'Nigiris';
+update public.categorias set imagen_url = '/fotos/ramen.webp' where nombre = 'Ramen y bowls';
+update public.categorias set imagen_url = '/fotos/wok.webp' where nombre = 'Arroz wok';
+update public.categorias set imagen_url = '/fotos/combos.webp' where nombre = 'Combos';
+update public.categorias set imagen_url = '/fotos/infantil.webp' where nombre = 'Menú infantil';
+update public.categorias set imagen_url = '/fotos/postres.webp' where nombre = 'Postres';
+update public.categorias set imagen_url = '/fotos/bebidas.webp' where nombre = 'Sodas saborizadas';
+update public.categorias set imagen_url = '/fotos/bebidas.webp' where nombre = 'Limonadas y jugos';
+update public.categorias set imagen_url = '/fotos/bebidas.webp' where nombre = 'Otras bebidas';
+update public.categorias set imagen_url = '/fotos/cervezas.webp' where nombre = 'Cervezas';
+update public.categorias set imagen_url = '/fotos/margaritas.webp' where nombre = 'Margaritas';
+update public.productos set imagen_url = '/fotos/cheese-kani.webp' where nombre = 'Ikigai cheese kani';
+update public.productos set imagen_url = '/fotos/entradas.webp' where nombre = 'Camarones crispy';
+update public.productos set imagen_url = '/fotos/festival.webp' where nombre = 'Kibou roll';
+update public.productos set imagen_url = '/fotos/clasicos.webp' where nombre = 'California';
+update public.productos set imagen_url = '/fotos/ensaladas.webp' where nombre = 'Ensalada tataki';
+update public.productos set imagen_url = '/fotos/nigiris.webp' where nombre = 'Mix de nigiris x6';
+update public.productos set imagen_url = '/fotos/ramen.webp' where nombre = 'Ramen de pollo crispy';
+update public.productos set imagen_url = '/fotos/wok.webp' where nombre = 'Wok de mariscos';
+update public.productos set imagen_url = '/fotos/postres.webp' where nombre = 'Choki cake';
+update public.productos set imagen_url = '/fotos/cheesecake.webp' where nombre = 'Ikigai cheese cake';
+update public.productos set imagen_url = '/fotos/margaritas.webp' where nombre = 'Margaritas 2x1';
+update public.productos set imagen_url = '/fotos/cervezas.webp' where nombre = 'Cerveza Heineken';
+update public.productos set imagen_url = '/fotos/salmon.webp' where nombre = 'Salmón parrilla';
+update public.productos set imagen_url = '/fotos/combos.webp' where nombre = 'Combo Tomodashi';
