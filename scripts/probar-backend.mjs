@@ -169,7 +169,7 @@ ok(r.data?.anulaciones.length === 1, "reporte muestra la anulación");
 ok(r.data?.por_mesero.length >= 1, "reporte por mesero");
 const { data: audD } = await dueno.from("auditoria").select("accion");
 ok(audD.length > 10, `auditoría con ${audD.length} eventos`);
-const { error: eA } = await dueno.from("auditoria").delete().gt("id", 0);
+await dueno.from("auditoria").delete().gt("id", 0);
 const { data: audD2 } = await dueno.from("auditoria").select("accion");
 ok(audD2.length === audD.length, "ni el dueño puede borrar la auditoría");
 r = await rpc(dueno, "en_vivo", {});

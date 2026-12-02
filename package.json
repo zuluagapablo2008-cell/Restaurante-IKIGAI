@@ -10,7 +10,8 @@
     "db:reset": "supabase db reset",
     "usuario": "node --env-file=.env.local scripts/crear-usuario.mjs",
     "usuarios:demo": "sh scripts/usuarios-demo.sh",
-    "probar": "node --env-file=.env.local scripts/probar-backend.mjs"
+    "probar": "node --env-file=.env.local scripts/probar-backend.mjs",
+    "datos:demo": "node --env-file=.env.local scripts/datos-demo.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
