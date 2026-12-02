@@ -128,6 +128,7 @@ function Demo() {
   useEffect(() => {
     if (areaPrevia.current === encontrada.area) return;
     areaPrevia.current = encontrada.area;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (encontrada.area === "cliente") setVista("cliente");
     if (encontrada.area === "dueno") setVista("dueno");
   }, [encontrada.area]);

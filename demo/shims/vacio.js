@@ -1,1 +1,2 @@
-export default {};
+const vacio = {};
+export default vacio;
