@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 
 type Variante = "primario" | "oro" | "secundario" | "fantasma" | "peligro" | "ok";
 
@@ -43,15 +43,36 @@ export function Campo({
   etiqueta,
   ayuda,
   className = "",
+  type,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { etiqueta?: string; ayuda?: string }) {
+  const [verClave, setVerClave] = useState(false);
+  const esClave = type === "password";
   return (
     <label className={`block ${className}`}>
       {etiqueta && <span className="mb-1 block text-sm font-medium text-humo">{etiqueta}</span>}
-      <input
-        className="w-full rounded-xl border border-arena bg-white px-3 py-2.5 text-base outline-none transition focus:border-oro focus:ring-2 focus:ring-oro/20"
-        {...props}
-      />
+      <span className="relative block">
+        <input
+          type={esClave && verClave ? "text" : type}
+          className={`w-full rounded-xl border border-arena bg-white px-3 py-2.5 text-base outline-none transition focus:border-oro focus:ring-2 focus:ring-oro/20 ${esClave ? "pr-12" : ""}`}
+          {...props}
+        />
+        {esClave && (
+          <button
+            type="button"
+            onClick={() => setVerClave((v) => !v)}
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-humo hover:text-carbon"
+            aria-label={verClave ? "Ocultar clave" : "Ver clave"}
+            aria-pressed={verClave}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {verClave && <path d="M3 3l18 18" />}
+            </svg>
+          </button>
+        )}
+      </span>
       {ayuda && <span className="mt-1 block text-xs text-humo">{ayuda}</span>}
     </label>
   );

@@ -186,5 +186,53 @@ ok(audD2.length === audD.length, "ni el dueño puede borrar la auditoría");
 r = await rpc(dueno, "en_vivo", {});
 ok(!r.error && r.data, "indicadores en vivo");
 
+// Domicilio por distancia
+const servicio = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+for (const [km, esperado] of [[0.8, 6000], [1.5, 6000], [1.51, 6100], [3, 8900], [3.05, 9000], [4.6, 10500], [7.5, 16200], [9.9, 19100], [10, 19200], [10.1, null]]) {
+  r = await rpc(anonimo, "costo_domicilio_por_km", { p_km: km });
+  ok(r.data === esperado, `tarifa ${km} km = ${r.data}`);
+}
+const { error: eCot } = await cliente.from("cotizaciones_domicilio").insert({ cliente_id: perfil.id, direccion: "Calle 1 # 2-3", distancia_km: 1, costo: 1 });
+ok(!!eCot, "el cliente no puede inventarse una cotización");
+await servicio.from("configuracion").update({ calculo_distancia: true, lluvia_activa: true, recargo_lluvia: 2000 }).eq("id", 1);
+const itemsApp = [{ producto_id: california.id, variante: "entero", cantidad: 1 }];
+const baseApp = { p_items: itemsApp, p_tipo_entrega: "domicilio", p_nombre: "x", p_telefono: "3001234567", p_metodo_pago: "efectivo", p_zona_id: zonas[0].id, p_direccion: "Carrera 43A # 10-20" };
+r = await rpc(cliente, "crear_pedido_app", baseApp);
+ok(!!r.error, "con cobro por distancia no se puede pedir sin cotización");
+const { data: cot } = await servicio.from("cotizaciones_domicilio").insert({ cliente_id: perfil.id, zona_id: zonas[0].id, direccion: "Carrera 43A # 10-20", distancia_km: 3.4, costo: 9400, lat: 6.2, lng: -75.5 }).select("id").single();
+r = await rpc(cliente, "crear_pedido_app", { ...baseApp, p_direccion: "Otra dirección 123", p_cotizacion_id: cot.id });
+ok(!!r.error, "la cotización no sirve para otra dirección");
+r = await rpc(cliente, "crear_pedido_app", { ...baseApp, p_cotizacion_id: cot.id, p_bono_lluvia: true, p_detalle_direccion: "Torre 2 apto 501", p_referencia: "Portería azul", p_paga_con: 100000 });
+ok(!r.error, `pedido con cotización por distancia ${r.error ?? ""}`);
+const idDist = r.data;
+const { data: pd } = await cliente.from("pedidos").select("*").eq("id", idDist).single();
+ok(pd.costo_domicilio === 11400 && pd.recargo_lluvia === 2000 && Number(pd.distancia_km) === 3.4, `domicilio por distancia con lluvia ${pd.costo_domicilio}`);
+ok(pd.total === 36000 + 11400 && pd.detalle_direccion === "Torre 2 apto 501", `total y detalle ${pd.total}`);
+await servicio.from("configuracion").update({ calculo_distancia: false, lluvia_activa: false }).eq("id", 1);
+
+// Lluvia y factura
+r = await rpc(mesero, "cambiar_lluvia", { p_activa: true });
+ok(!!r.error, "un mesero no puede activar la lluvia");
+r = await rpc(caja, "cambiar_lluvia", { p_activa: false });
+ok(!r.error, "caja activa o quita la lluvia");
+r = await rpc(caja, "aceptar_pedido_app", { p_pedido_id: idDist });
+await rpc(caja, "actualizar_estado_pedido", { p_pedido_id: idDist, p_estado: "listo" });
+r = await rpc(mesero, "editar_datos_factura", {
+  p_pedido_id: idDist, p_nombre: "Ana Gómez", p_telefono: "3001234567", p_direccion: "Carrera 43A # 10-20", p_detalle_direccion: "Torre 3 apto 502",
+  p_referencia: "Portería azul", p_metodo_pago: "efectivo", p_paga_con: 50000, p_notas: null,
+});
+ok(!r.error, `corregir datos de la factura ${r.error ?? ""}`);
+r = await rpc(mesero, "cambiar_costo_domicilio", { p_pedido_id: idDist, p_costo: 0, p_motivo: "prueba" });
+ok(!!r.error, "un mesero no puede cambiar el valor del domicilio");
+r = await rpc(admin, "cambiar_costo_domicilio", { p_pedido_id: idDist, p_costo: 8000, p_motivo: "Dirección más cerca" });
+ok(!r.error, "administración corrige el domicilio");
+r = await rpc(caja, "registrar_factura", { p_pedido_id: idDist });
+const { data: pf } = await caja.from("pedidos").select("*").eq("id", idDist).single();
+ok(r.data === 1 && pf.total === 36000 + 8000 && pf.detalle_direccion === "Torre 3 apto 502" && pf.estado === "listo", `factura revisada sin cerrar el pedido ${pf.total} ${pf.estado}`);
+const { data: audF } = await dueno.from("auditoria").select("accion").eq("pedido_id", idDist);
+ok(["editar_factura", "cambiar_domicilio", "imprimir_factura"].every((a) => audF.some((x) => x.accion === a)), "la factura queda en la auditoría");
+r = await rpc(anonimo, "productos_populares", { p_limite: 5 });
+ok(Array.isArray(r.data), `lo más pedido ${JSON.stringify(r.data)}`);
+
 console.log(fallos ? `\n${fallos} pruebas fallaron` : "\nTodas las pruebas pasaron");
 process.exit(fallos ? 1 : 0);

@@ -31,6 +31,18 @@ export interface Configuracion {
   wompi_activo: boolean;
   wompi_llave_publica: string | null;
   pedido_minimo: number;
+  ciudad: string;
+  ubicacion_lat: number | null;
+  ubicacion_lng: number | null;
+  calculo_distancia: boolean;
+  domicilio_km_max: number;
+  lluvia_activa: boolean;
+  recargo_lluvia: number;
+}
+
+export interface TarifaDomicilio {
+  hasta_km: number;
+  costo: number;
 }
 
 export interface Categoria {
@@ -38,6 +50,7 @@ export interface Categoria {
   nombre: string;
   descripcion: string | null;
   imagen_url: string | null;
+  grupo: string | null;
   orden: number;
   activo: boolean;
 }
@@ -102,8 +115,14 @@ export interface Pedido {
   cliente_telefono: string | null;
   direccion: string | null;
   referencia_direccion: string | null;
+  detalle_direccion: string | null;
   zona_id: number | null;
   costo_domicilio: number;
+  recargo_lluvia: number;
+  distancia_km: number | null;
+  ubicacion_lat: number | null;
+  ubicacion_lng: number | null;
+  facturas_impresas: number;
   metodo_pago_previsto: MetodoPago | null;
   paga_con: number | null;
   referencia_externa: string | null;

@@ -146,6 +146,59 @@ export function htmlRecibo(
   `);
 }
 
+// Factura que sale con el domicilio o con el pedido para recoger
+export function htmlFactura(
+  p: Pedido,
+  items: PedidoItem[],
+  extra: { barrio?: string | null; negocio?: string; telefono?: string | null; direccionLocal?: string | null; borrador?: boolean },
+) {
+  const metodo = p.metodo_pago_previsto ? NOMBRE_METODO[p.metodo_pago_previsto] : "Por definir";
+  const cambio = p.metodo_pago_previsto === "efectivo" && p.paga_con && p.paga_con > p.total ? p.paga_con - p.total : 0;
+  const domicilioBase = p.costo_domicilio - (p.recargo_lluvia ?? 0);
+  const km = p.distancia_km ? ` ${String(p.distancia_km).replace(".", ",")} km` : "";
+  return documento(`
+    ${extra.borrador ? `<div class="c b inv">VISTA PREVIA</div>` : ""}
+    <div class="c g">IKIGAI</div>
+    <div class="c">FUSION FOOD</div>
+    ${extra.direccionLocal ? `<div class="c" style="font-size:10px">${esc(extra.direccionLocal)}</div>` : ""}
+    ${extra.telefono ? `<div class="c" style="font-size:10px">Tel. ${esc(extra.telefono)}</div>` : ""}
+    <div class="linea"></div>
+    <div class="c b">FACTURA · PEDIDO ${p.id}</div>
+    <div class="c">${p.tipo_entrega === "domicilio" ? "DOMICILIO" : "RECOGE EN EL LOCAL"}</div>
+    <div class="c">${fechaHora(new Date())}</div>
+    <div class="linea"></div>
+    <div><span class="b">Cliente:</span> ${esc(p.cliente_nombre)}</div>
+    ${p.cliente_telefono ? `<div><span class="b">Tel:</span> ${esc(p.cliente_telefono)}</div>` : ""}
+    ${
+      p.tipo_entrega === "domicilio"
+        ? `${extra.barrio ? `<div><span class="b">Barrio:</span> ${esc(extra.barrio)}</div>` : ""}
+    <div class="item">${esc(p.direccion)}</div>
+    ${p.detalle_direccion ? `<div class="b">${esc(p.detalle_direccion)}</div>` : ""}
+    ${p.referencia_direccion ? `<div>Indicaciones: ${esc(p.referencia_direccion)}</div>` : ""}`
+        : ""
+    }
+    <div class="linea"></div>
+    <table>${filasItems(items)}</table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Subtotal</td><td class="n">${cop(p.subtotal)}</td></tr>
+      ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
+      ${p.tipo_entrega === "domicilio" ? `<tr><td>Domicilio${km}</td><td class="n">${cop(domicilioBase)}</td></tr>` : ""}
+      ${p.recargo_lluvia ? `<tr><td>Bono por lluvia</td><td class="n">${cop(p.recargo_lluvia)}</td></tr>` : ""}
+      ${p.propina ? `<tr><td>Propina</td><td class="n">${cop(p.propina)}</td></tr>` : ""}
+      <tr><td class="g">TOTAL</td><td class="n g">${cop(p.total)}</td></tr>
+    </table>
+    <div class="linea"></div>
+    <div><span class="b">Pago:</span> ${esc(metodo)}${p.pagado ? " · PAGADO" : ""}</div>
+    ${p.paga_con && p.metodo_pago_previsto === "efectivo" ? `<div><span class="b">Paga con:</span> ${cop(p.paga_con)}</div>` : ""}
+    ${cambio ? `<div class="item">LLEVAR CAMBIO: ${cop(cambio)}</div>` : ""}
+    ${p.notas ? `<div class="linea"></div><div class="b">Nota: ${esc(p.notas)}</div>` : ""}
+    <div class="linea"></div>
+    <div class="c">¡Gracias por pedir en Ikigai!</div>
+    <div class="c" style="font-size:10px">Precios con impuesto al consumo incluido. Este documento no es factura electrónica.</div>
+  `);
+}
+
 export function htmlCierreCaja(c: Caja, abiertaPor: string, cerradaPor: string) {
   const r = c.resumen;
   const metodos = r

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useSesion } from "@/lib/hooks";
 import { mensajeError, usuarioAEmail, type Area } from "@/lib/supabase";
@@ -91,6 +91,17 @@ function FormularioEntrada({ supabase, titulo }: { supabase: SupabaseClient; tit
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
+  // Recuerda el último usuario que entró en este equipo
+  useEffect(() => {
+    try {
+      const u = window.localStorage.getItem("ikigai-ultimo-usuario");
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (u) setUsuario(u);
+    } catch {
+      // sin almacenamiento
+    }
+  }, []);
+
   async function entrar(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -100,7 +111,12 @@ function FormularioEntrada({ supabase, titulo }: { supabase: SupabaseClient; tit
       password: clave,
     });
     setEnviando(false);
-    if (error) setError(mensajeError(error));
+    if (error) return setError(mensajeError(error));
+    try {
+      window.localStorage.setItem("ikigai-ultimo-usuario", usuario.trim().toLowerCase());
+    } catch {
+      // sin almacenamiento
+    }
   }
 
   return (

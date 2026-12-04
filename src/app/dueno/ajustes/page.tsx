@@ -6,7 +6,7 @@ import { avisar } from "@/components/avisos";
 import { AreaTexto, Boton, Campo, Cargando, Interruptor, Tarjeta, Vacio } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { mensajeError } from "@/lib/supabase";
-import type { Configuracion, Mesa, ZonaDomicilio } from "@/lib/tipos";
+import type { Configuracion, Mesa, TarifaDomicilio, ZonaDomicilio } from "@/lib/tipos";
 
 export default function Ajustes() {
   const { supabase, esDueno } = usePersonal();
@@ -16,13 +16,17 @@ export default function Ajustes() {
   const [guardando, setGuardando] = useState(false);
   const [nuevaZona, setNuevaZona] = useState({ nombre: "", costo: 0 });
   const [nuevaMesa, setNuevaMesa] = useState({ nombre: "", zona: "Adentro" });
+  const [tarifas, setTarifas] = useState<TarifaDomicilio[]>([]);
+  const [nuevaTarifa, setNuevaTarifa] = useState<{ km: number | ""; costo: number | "" }>({ km: "", costo: "" });
 
   const cargar = useCallback(async () => {
-    const [c, z, m] = await Promise.all([
+    const [c, z, m, t] = await Promise.all([
       supabase.from("configuracion").select("*").eq("id", 1).single(),
       supabase.from("zonas_domicilio").select("*").order("orden"),
       supabase.from("mesas").select("*").order("orden"),
+      supabase.from("tarifas_domicilio").select("*").order("hasta_km"),
     ]);
+    setTarifas((t.data as TarifaDomicilio[]) ?? []);
     setCfg(c.data as Configuracion);
     setZonas((z.data as ZonaDomicilio[]) ?? []);
     setMesas((m.data as Mesa[]) ?? []);
@@ -95,9 +99,132 @@ export default function Ajustes() {
         </Boton>
       </Tarjeta>
 
+      <Tarjeta>
+        <h2 className="font-bold">Domicilio por distancia</h2>
+        <p className="mb-3 text-sm text-humo">
+          La app ubica la dirección del cliente en Google Maps, mide la ruta desde el restaurante y cobra según la tabla. Necesita la llave de Google en el servidor.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Campo etiqueta="Ciudad" value={cfg.ciudad} onChange={(e) => set({ ciudad: e.target.value })} placeholder="Ciudad del restaurante" />
+          <Campo
+            etiqueta="Latitud del restaurante"
+            type="number"
+            step="any"
+            value={cfg.ubicacion_lat ?? ""}
+            onChange={(e) => set({ ubicacion_lat: e.target.value === "" ? null : Number(e.target.value) })}
+          />
+          <Campo
+            etiqueta="Longitud del restaurante"
+            type="number"
+            step="any"
+            value={cfg.ubicacion_lng ?? ""}
+            onChange={(e) => set({ ubicacion_lng: e.target.value === "" ? null : Number(e.target.value) })}
+          />
+          <Campo etiqueta="Distancia máxima en km" type="number" step="0.1" value={cfg.domicilio_km_max} onChange={(e) => set({ domicilio_km_max: Number(e.target.value) || 0 })} />
+          <Campo etiqueta="Bono por lluvia" type="number" value={cfg.recargo_lluvia} onChange={(e) => set({ recargo_lluvia: Number(e.target.value) || 0 })} />
+        </div>
+        <p className="mt-2 text-xs text-humo">
+          Para sacar la latitud y la longitud abre Google Maps, haz clic derecho sobre el restaurante y toca los números que aparecen arriba. Quedan copiados.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Boton
+            variante="oro"
+            cargando={guardando}
+            onClick={() =>
+              guardar({
+                ciudad: cfg.ciudad.trim(),
+                ubicacion_lat: cfg.ubicacion_lat,
+                ubicacion_lng: cfg.ubicacion_lng,
+                domicilio_km_max: cfg.domicilio_km_max,
+                recargo_lluvia: cfg.recargo_lluvia,
+              })
+            }
+          >
+            Guardar ubicación
+          </Boton>
+          <Interruptor
+            activo={cfg.calculo_distancia}
+            disabled={!cfg.ubicacion_lat || !cfg.ubicacion_lng}
+            alCambiar={(v) => guardar({ calculo_distancia: v })}
+            etiqueta="Cobrar el domicilio por distancia"
+          />
+          <Interruptor activo={cfg.lluvia_activa} alCambiar={(v) => guardar({ lluvia_activa: v })} etiqueta="Está lloviendo" />
+        </div>
+
+        <h3 className="mb-2 mt-5 text-sm font-bold">Tabla de precios</h3>
+        <p className="mb-2 text-xs text-humo">Cada fila es el precio de un domicilio de hasta esa distancia. Cambia el valor y sal de la casilla para guardarlo.</p>
+        <div className="grid max-h-80 gap-x-4 overflow-y-auto rounded-xl border border-arena p-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {tarifas.map((t) => (
+            <div key={t.hasta_km} className="flex items-center gap-2 border-b border-arena/60 py-1">
+              <span className="w-20 text-humo">Hasta {String(t.hasta_km).replace(".", ",")} km</span>
+              <input
+                type="number"
+                defaultValue={t.costo}
+                aria-label={`Precio hasta ${t.hasta_km} km`}
+                className="w-24 rounded-lg border border-arena px-2 py-1 text-right"
+                onBlur={async (e) => {
+                  const v = Number(e.target.value) || 0;
+                  if (v === t.costo) return;
+                  const { error } = await supabase.from("tarifas_domicilio").update({ costo: v }).eq("hasta_km", t.hasta_km);
+                  if (error) return avisar(mensajeError(error), "error");
+                  avisar(`Hasta ${t.hasta_km} km: ${cop(v)}`);
+                  cargar();
+                }}
+              />
+              <button
+                className="ml-auto px-2 text-humo hover:text-peligro"
+                aria-label={`Quitar ${t.hasta_km} km`}
+                onClick={async () => {
+                  const { error } = await supabase.from("tarifas_domicilio").delete().eq("hasta_km", t.hasta_km);
+                  if (error) return avisar(mensajeError(error), "error");
+                  cargar();
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            type="number"
+            step="0.1"
+            placeholder="Hasta km"
+            value={nuevaTarifa.km}
+            onChange={(e) => setNuevaTarifa({ ...nuevaTarifa, km: e.target.value === "" ? "" : Number(e.target.value) })}
+            className="w-28 rounded-xl border border-arena px-3 py-2 text-sm"
+          />
+          <input
+            type="number"
+            placeholder="Precio"
+            value={nuevaTarifa.costo}
+            onChange={(e) => setNuevaTarifa({ ...nuevaTarifa, costo: e.target.value === "" ? "" : Number(e.target.value) })}
+            className="w-28 rounded-xl border border-arena px-3 py-2 text-sm"
+          />
+          <Boton
+            variante="primario"
+            tamano="sm"
+            onClick={async () => {
+              if (nuevaTarifa.km === "" || nuevaTarifa.costo === "") return;
+              const { error } = await supabase
+                .from("tarifas_domicilio")
+                .upsert({ hasta_km: Math.round(Number(nuevaTarifa.km) * 10) / 10, costo: nuevaTarifa.costo });
+              if (error) return avisar(mensajeError(error), "error");
+              setNuevaTarifa({ km: "", costo: "" });
+              cargar();
+            }}
+          >
+            Agregar o cambiar
+          </Boton>
+        </div>
+      </Tarjeta>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Tarjeta>
-          <h2 className="mb-3 font-bold">Zonas de domicilio</h2>
+          <h2 className="font-bold">Barrios</h2>
+          <p className="mb-3 text-xs text-humo">
+            El cliente elige su barrio antes de escribir la dirección. El valor de cada barrio solo se cobra si el cobro por distancia está apagado.
+          </p>
           <ul className="divide-y divide-arena text-sm">
             {zonas.map((z) => (
               <li key={z.id} className="flex items-center gap-2 py-2">
@@ -123,7 +250,7 @@ export default function Ajustes() {
             ))}
           </ul>
           <div className="mt-3 flex gap-2">
-            <input placeholder="Nueva zona" value={nuevaZona.nombre} onChange={(e) => setNuevaZona({ ...nuevaZona, nombre: e.target.value })} className="min-w-0 flex-1 rounded-xl border border-arena px-3 py-2 text-sm" />
+            <input placeholder="Nuevo barrio" value={nuevaZona.nombre} onChange={(e) => setNuevaZona({ ...nuevaZona, nombre: e.target.value })} className="min-w-0 flex-1 rounded-xl border border-arena px-3 py-2 text-sm" />
             <input type="number" placeholder="Costo" value={nuevaZona.costo || ""} onChange={(e) => setNuevaZona({ ...nuevaZona, costo: Number(e.target.value) })} className="w-24 rounded-xl border border-arena px-3 py-2 text-sm" />
             <Boton
               variante="primario"

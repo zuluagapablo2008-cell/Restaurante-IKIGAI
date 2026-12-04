@@ -30,7 +30,9 @@ async function main() {
     ["pedro", "mesero", "Pedro"],
   ];
   for (const [u, rol, nombre] of personal) await motor.crearUsuario(`${u}@${DOM}`, "123456", { rol, usuario: u }, { nombre });
-  await db.exec("update public.configuracion set direccion = 'Dirección del restaurante por definir', telefono = 'Por definir' where id = 1");
+  await db.exec(
+    "update public.configuracion set direccion = 'Dirección del restaurante por definir', telefono = 'Por definir', ciudad = 'Ciudad de ejemplo', ubicacion_lat = 6.2, ubicacion_lng = -75.57, calculo_distancia = true where id = 1",
+  );
 
   async function entrar(u: string) {
     const c = crearCliente(motor);
@@ -146,6 +148,11 @@ async function main() {
   const cli = crearCliente(motor);
   await cli.auth.signUp({ email: "camila@correo.com", password: "123456", options: { data: { nombre: "Camila", apellido: "Restrepo" } } });
   const zona = ((await cli.from("zonas_domicilio").select("id").order("orden").limit(1)).data as { id: number }[])[0];
+  const yo = (await cli.auth.getUser()).data.user!;
+  const cot = await db.query<{ id: string }>(
+    "insert into public.cotizaciones_domicilio (cliente_id, zona_id, direccion, distancia_km, costo) values ($1, $2, $3, 3.4, public.costo_domicilio_por_km(3.4)) returning id",
+    [yo.id, zona.id, "Calle 7 # 39-120"],
+  );
   const ap = await rpc(cli, "crear_pedido_app", {
     p_items: [
       { producto_id: P("Oishi roll"), variante: "entero", cantidad: 1 },
@@ -157,8 +164,10 @@ async function main() {
     p_telefono: "3017654321",
     p_metodo_pago: "efectivo",
     p_zona_id: zona.id,
-    p_direccion: "Calle 7 # 39-120 apto 1104",
-    p_referencia: "Edificio de ejemplo",
+    p_direccion: "Calle 7 # 39-120",
+    p_detalle_direccion: "Edificio de ejemplo, apto 1104",
+    p_referencia: "Timbrar en la portería",
+    p_cotizacion_id: cot.rows[0].id,
     p_paga_con: 100000,
     p_notas: "Por favor salsa de soya extra",
   });

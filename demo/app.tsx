@@ -17,6 +17,7 @@ import { MarcoCliente } from "../src/components/cliente/marco";
 import { ProveedorCliente } from "../src/components/cliente/proveedor";
 
 import Carta from "../src/app/(cliente)/page";
+import GrupoDeLaCarta from "../src/app/(cliente)/carta/[grupo]/page";
 import Pedir from "../src/app/(cliente)/pedir/page";
 import SeguimientoPedido from "../src/app/(cliente)/pedido/[id]/page";
 import MisPedidos from "../src/app/(cliente)/mis-pedidos/page";
@@ -37,6 +38,7 @@ import Ajustes from "../src/app/dueno/ajustes/page";
 type AreaApp = "cliente" | "pos" | "dueno";
 const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
   { patron: "/", area: "cliente", Pagina: Carta },
+  { patron: "/carta/:grupo", area: "cliente", Pagina: GrupoDeLaCarta },
   { patron: "/pedir", area: "cliente", Pagina: Pedir },
   { patron: "/pedido/:id", area: "cliente", Pagina: SeguimientoPedido },
   { patron: "/mis-pedidos", area: "cliente", Pagina: MisPedidos },
@@ -179,10 +181,10 @@ function Demo() {
         <Hoja alCerrar={() => setVerGuia(false)} titulo="Cómo probar la demostración">
           <ol className="space-y-3 text-sm">
             <li>
-              <b>1. Cliente.</b> Crea una cuenta con tu nombre, apellido y cualquier correo. Toca Domicilio o Recoger en el local, elige platos y haz el pedido.
+              <b>1. Cliente.</b> Crea una cuenta con tu nombre, apellido y cualquier correo. Toca Domicilio, entra a una categoría de la carta y agrega platos. Al pagar elige el barrio y escribe la dirección: el domicilio se cobra por distancia.
             </li>
             <li>
-              <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y mira la comanda en la Impresora. Vuelve a Cliente y verás el pedido En preparación.
+              <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y sale la comanda en la Impresora. Luego toca Marcar listo: se abre la factura para revisarla, corregirla e imprimirla sin cerrar el pedido.
             </li>
             <li>
               <b>3. Mesero.</b> Abre una mesa libre, agrega platos y envíalos a cocina. Prueba Anular: queda esperando aprobación.
@@ -193,7 +195,7 @@ function Demo() {
           </ol>
           <p className="mt-4 rounded-xl bg-marmol p-3 text-xs text-humo">
             Todo corre con la base de datos y las reglas de seguridad reales, dentro de tu navegador. Las ventas del último mes son datos de prueba
-            y todo vuelve a empezar al recargar la página. Usuarios para entrar a mano: daniel, admin, caja, laura y pedro, todos con clave 123456.
+            y todo vuelve a empezar al recargar la página. El mapa y la distancia son simulados porque aquí no hay conexión con Google. Usuarios para entrar a mano: daniel, admin, caja, laura y pedro, todos con clave 123456.
           </p>
           <button onClick={() => setVerGuia(false)} className="fondo-dorado mt-4 w-full rounded-xl py-3 font-semibold text-white">
             Empezar
@@ -290,9 +292,33 @@ function prepararNavegador(motor: Motor) {
   const fetchOriginal = window.fetch.bind(window);
   window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
-    if (!url.endsWith("/api/personal")) return fetchOriginal(entrada, init);
+    const esCotizar = url.endsWith("/api/domicilio/cotizar");
+    if (!url.endsWith("/api/personal") && !esCotizar) return fetchOriginal(entrada, init);
     const responder = (cuerpo: object, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json" } });
     const token = new Headers(init?.headers).get("Authorization")?.replace("Bearer demo-", "") ?? "";
+
+    // Cotización del domicilio. En la app real Google mide la ruta; aquí la
+    // distancia sale de la dirección escrita para que siempre dé lo mismo
+    if (esCotizar) {
+      const b = JSON.parse(String(init?.body ?? "{}"));
+      const direccion = String(b.direccion ?? "").trim();
+      if (direccion.length < 5) return responder({ error: "Escribe la dirección completa" }, 400);
+      const existe = await motor.db.query("select 1 from public.perfiles where id::text = $1", [token]);
+      if (!existe.rows.length) return responder({ error: "Inicia sesión" }, 401);
+      let h = 0;
+      for (const c of direccion.toLowerCase().replace(/\s+/g, " ")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      const km = Math.round((1.2 + (h % 80) / 10) * 10) / 10;
+      const r = await motor.db.query<{ costo: number | null }>("select public.costo_domicilio_por_km($1) as costo", [km]);
+      const costo = r.rows[0]?.costo;
+      if (costo == null) return responder({ fuera: true, error: `Esa dirección queda a ${km} km y no llegamos tan lejos` });
+      const ins = await motor.db.query<{ id: string }>(
+        `insert into public.cotizaciones_domicilio (cliente_id, zona_id, direccion, direccion_encontrada, distancia_km, costo)
+         values ($1, $2, $3, $3, $4, $5) returning id`,
+        [token, b.zona_id ?? null, direccion, km, costo],
+      );
+      return responder({ disponible: true, encontrada: true, id: ins.rows[0].id, km, costo, simulado: true });
+    }
+
     const quien = await motor.db.query<{ rol: string }>("select rol from public.perfiles where id::text = $1 and activo", [token]);
     if (quien.rows[0]?.rol !== "dueno") return responder({ error: "No autorizado" }, 401);
     const b = JSON.parse(String(init?.body ?? "{}"));

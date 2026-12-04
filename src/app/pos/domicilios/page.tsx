@@ -6,8 +6,9 @@ import { usePersonal } from "@/components/acceso-personal";
 import { avisar } from "@/components/avisos";
 import { ChatPedido } from "@/components/chat";
 import { ModalCobrar } from "@/components/pos/cobrar";
+import { ModalFactura } from "@/components/pos/factura";
 import { useDatosPOS } from "@/components/pos/datos-pos";
-import { AreaTexto, Boton, Cargando, Insignia, Modal, Vacio } from "@/components/ui";
+import { AreaTexto, Boton, Cargando, Insignia, Interruptor, Modal, Vacio } from "@/components/ui";
 import { cop, duracion, hora, minutosDesde, NOMBRE_METODO } from "@/lib/formato";
 import { useAhora } from "@/lib/hooks";
 import { mensajeError } from "@/lib/supabase";
@@ -21,7 +22,7 @@ const COLUMNAS: { estado: Pedido["estado"]; titulo: string }[] = [
 ];
 
 export default function PaginaDomicilios() {
-  const { supabase, perfil, puedeCobrar } = usePersonal();
+  const { supabase, perfil, puedeCobrar, esAdmin } = usePersonal();
   const { pedidos, config, noLeidos, cargado, recargar } = useDatosPOS();
   const ahora = useAhora();
   const [items, setItems] = useState<Record<number, PedidoItem[]>>({});
@@ -30,6 +31,15 @@ export default function PaginaDomicilios() {
   const [cobrar, setCobrar] = useState<Pedido | null>(null);
   const [motivo, setMotivo] = useState("");
   const [ocupado, setOcupado] = useState<number | null>(null);
+  const [factura, setFactura] = useState<number | null>(null);
+  const [barrios, setBarrios] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    supabase
+      .from("zonas_domicilio")
+      .select("id, nombre")
+      .then(({ data }) => setBarrios(Object.fromEntries(((data as { id: number; nombre: string }[]) ?? []).map((z) => [z.id, z.nombre]))));
+  }, [supabase]);
 
   const app = pedidos.filter((p) => p.canal === "app");
   const ids = app.map((p) => p.id).join(",");
@@ -55,9 +65,13 @@ export default function PaginaDomicilios() {
     setOcupado(p.id);
     const { error } = await supabase.rpc(fn, args);
     setOcupado(null);
-    if (error) return avisar(mensajeError(error), "error");
+    if (error) {
+      avisar(mensajeError(error), "error");
+      return false;
+    }
     avisar(ok);
     recargar();
+    return true;
   }
 
   return (
@@ -69,6 +83,20 @@ export default function PaginaDomicilios() {
             {config.app_abierta ? "La app está recibiendo pedidos" : "La app está cerrada para pedidos"}
           </p>
         </div>
+        {puedeCobrar && config.recargo_lluvia > 0 && (
+          <div className={`rounded-2xl border px-3 py-2 ${config.lluvia_activa ? "border-oro bg-oro/10" : "border-arena bg-white"}`}>
+            <Interruptor
+              activo={config.lluvia_activa}
+              etiqueta={`Está lloviendo · bono de ${cop(config.recargo_lluvia)}`}
+              alCambiar={async (v) => {
+                const { error } = await supabase.rpc("cambiar_lluvia", { p_activa: v });
+                if (error) return avisar(mensajeError(error), "error");
+                avisar(v ? "Los clientes verán el bono por lluvia" : "Se quitó el bono por lluvia");
+                recargar();
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {app.length === 0 ? (
@@ -107,10 +135,29 @@ export default function PaginaDomicilios() {
                           {p.cliente_telefono}
                         </a>
                         {p.tipo_entrega === "domicilio" && (
-                          <p className="text-xs">
-                            {p.direccion}
-                            {p.referencia_direccion ? ` · ${p.referencia_direccion}` : ""}
-                          </p>
+                          <div className="mt-1 rounded-lg bg-marmol p-2 text-xs">
+                            {p.zona_id && barrios[p.zona_id] && <p className="font-semibold">{barrios[p.zona_id]}</p>}
+                            <p>{p.direccion}</p>
+                            {p.detalle_direccion && <p>{p.detalle_direccion}</p>}
+                            {p.referencia_direccion && <p className="text-humo">{p.referencia_direccion}</p>}
+                            <p className="mt-1 flex flex-wrap items-center gap-x-2">
+                              {p.distancia_km !== null && <span className="font-semibold">{String(p.distancia_km).replace(".", ",")} km</span>}
+                              <span>Domicilio {cop(p.costo_domicilio)}</span>
+                              {p.recargo_lluvia > 0 && <span>incluye lluvia</span>}
+                              <a
+                                href={
+                                  p.ubicacion_lat !== null
+                                    ? `https://www.google.com/maps/search/?api=1&query=${p.ubicacion_lat},${p.ubicacion_lng}`
+                                    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.direccion ?? ""}, ${config.ciudad}`)}`
+                                }
+                                target="_blank"
+                                rel="noreferrer"
+                                className="font-semibold text-oro-oscuro underline"
+                              >
+                                Ver en el mapa
+                              </a>
+                            </p>
+                          </div>
                         )}
                       </div>
                       <ul className="mt-2 space-y-0.5 border-t border-arena pt-2 text-sm">
@@ -155,9 +202,16 @@ export default function PaginaDomicilios() {
                           <Boton
                             variante="primario"
                             cargando={ocupado === p.id}
-                            onClick={() => accion(p, "actualizar_estado_pedido", { p_pedido_id: p.id, p_estado: "listo" }, "Marcado como listo")}
+                            onClick={async () => {
+                              if (await accion(p, "actualizar_estado_pedido", { p_pedido_id: p.id, p_estado: "listo" }, "Listo. Revisa la factura")) setFactura(p.id);
+                            }}
                           >
                             Marcar listo
+                          </Boton>
+                        )}
+                        {["listo", "en_camino"].includes(p.estado) && (
+                          <Boton variante="secundario" onClick={() => setFactura(p.id)}>
+                            Factura{p.facturas_impresas ? " ✓" : ""}
                           </Boton>
                         )}
                         {p.estado === "listo" && p.tipo_entrega === "domicilio" && (
@@ -223,6 +277,8 @@ export default function PaginaDomicilios() {
           Rechazar pedido
         </Boton>
       </Modal>
+
+      <ModalFactura supabase={supabase} pedidoId={factura} config={config} esAdmin={esAdmin} alCerrar={() => setFactura(null)} alCambiar={recargar} />
 
       {cobrar && (
         <ModalCobrar

@@ -20,9 +20,18 @@ con la opción "Agregar a la pantalla de inicio".
   número de pedidos que vendrán después
 - En la portada el cliente elige Domicilio o Recoger en el local. Con domicilio se le
   pide la dirección al pagar, para recoger no
-- Carta completa de Ikigai 2025 con fotos, rollo entero o medio rollo, notas por plato
-- Promociones con el precio rebajado
-- Domicilio por zona con su costo o recoger en el local
+- La sesión queda guardada en el celular y la clave se puede ver mientras se escribe
+- Carta organizada en una cuadrícula de grupos: Combos, Entradas, Rollos,
+  Especialidades, Ensaladas, Ramen, bowls y wok, Menú infantil, Postres y Bebidas.
+  Debajo va Lo más pedido del último mes. Cada grupo abre su propia página
+- Rollo entero o medio rollo, notas por plato y promociones con el precio rebajado
+- En computador el pedido se ve siempre en un panel a la derecha
+- Al pagar un domicilio se pide en orden: barrio, dirección, edificio o apartamento
+  e indicaciones para el domiciliario. Debajo sale el mapa de Google con el punto de
+  la dirección, sin tener en cuenta los dos complementos
+- Domicilio cobrado por distancia real desde el restaurante con la tabla de precios,
+  o por barrio si el cobro por distancia está apagado
+- Bono por lluvia opcional para el domiciliario cuando caja activa Está lloviendo
 - Pago contraentrega en efectivo, datáfono o transferencia. Wompi queda listo para activar
 - Seguimiento del pedido en tiempo real y chat directo con el restaurante
 - El cliente puede cancelar mientras el restaurante no haya aceptado
@@ -32,7 +41,12 @@ con la opción "Agregar a la pantalla de inicio".
 - Rappi, DiDi y Para llevar como opciones dentro del mapa, con código del pedido
 - Toma de pedido rápida en celular, tablet o computador, con buscador y notas para cocina
 - Comanda impresa automática en la impresora térmica de caja
-- Domicilios de la app con alerta sonora, aceptar, rechazar, listo, salió y cobrar
+- Domicilios de la app con alerta sonora, aceptar, rechazar, listo, salió y cobrar.
+  Al aceptar sale la comanda para cocina
+- Al marcar listo se abre la factura en vista previa. Se puede corregir nombre,
+  dirección, forma de pago y notas, y volver a imprimir, sin cerrar el pedido.
+  El valor del domicilio solo lo cambia un administrador o el dueño, con motivo.
+  Cada corrección e impresión queda en la auditoría
 - Cobro con propina sugerida del 10%, pagos divididos y cálculo de cambio
 - Apertura y cierre de caja con conteo por billetes, propinas por mesero y diferencia
 - Precuenta y comprobante impresos
@@ -46,7 +60,7 @@ con la opción "Agregar a la pantalla de inicio".
 - Aprobación de anulaciones y descuentos
 - Auditoría completa que nadie puede borrar
 - Gestión de carta, precios, fotos, agotados y promociones
-- Personal con usuario propio y roles, zonas de domicilio, mesas y ajustes
+- Personal con usuario propio y roles, barrios, tabla de precios por distancia, mesas y ajustes
 
 ## Control contra robos
 
@@ -143,10 +157,30 @@ npx supabase db push --include-seed
 npm run usuario -- --usuario daniel --clave UNA_CLAVE_SEGURA --rol dueno --nombre "Daniel"
 ```
 
+## Domicilio por distancia con Google Maps
+
+La app toma la dirección del cliente, la ubica en Google Maps y mide la ruta en
+carro desde el restaurante. Con los kilómetros busca el precio en la tabla, que
+sube cada 100 metros. El cálculo se hace en el servidor y queda guardado, así el
+cliente no puede cambiar el valor.
+
+1. En Google Cloud crea un proyecto, activa la facturación y habilita Geocoding API
+   y Routes API. Google da un cupo gratis cada mes que alcanza para un restaurante
+2. Crea una llave de API, restríngela a esas dos API y ponla en `GOOGLE_MAPS_API_KEY`.
+   Esta llave nunca lleva `NEXT_PUBLIC`
+3. Para el mapa que ve el cliente, opcionalmente crea otra llave con Maps Embed API,
+   restringida a la dirección de la app, y ponla en `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY`.
+   Sin ella el mapa también sale, con el modo público de Google Maps
+4. En la app del dueño, en Ajustes, escribe la ciudad y la latitud y longitud del
+   restaurante, guarda y activa Cobrar el domicilio por distancia
+
+Si la llave no está o Google no responde, el cliente ve un aviso para llamar. Con el
+cobro por distancia apagado se usa el valor de cada barrio.
+
 ## Publicar
 
-Se puede publicar en Vercel. Hay que poner las mismas tres variables de
-`.env.example`. La llave de servicio nunca lleva `NEXT_PUBLIC`.
+Se puede publicar en Vercel. Hay que poner las variables de `.env.example`.
+Las llaves de servicio y de Google nunca llevan `NEXT_PUBLIC`.
 
 ## Impresora térmica de comandas
 
@@ -168,7 +202,10 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
 
 - Conectar el proyecto de Supabase nuevo
 - Revisar el POS que usan hoy para no perder ningún dato o reporte que ya tengan
-- Zonas de domicilio reales con sus precios. Las actuales son de ejemplo
+- Lista real de barrios. Los actuales son de ejemplo
+- Revisar la tabla de precios por distancia. Algunos valores de la foto no se leían
+  bien: de 1,6 a 1,7 km y de 7,6 a 9,3 km. Se corrigen en Ajustes
+- Llave de Google Maps y ubicación exacta del restaurante
 - Cuenta de Wompi para el pago en línea
 - Si Rappi y DiDi deben registrarse con el precio de la carta o con el precio de cada plataforma
 - Cómo elige el cliente los rollos y bebidas de los combos. Hoy se escribe en la nota

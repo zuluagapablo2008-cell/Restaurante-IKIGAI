@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { avisar } from "@/components/avisos";
 import { AccesoCliente } from "@/components/cliente/acceso-cliente";
+import { MapaDireccion, SelectorBarrio, useCotizacion } from "@/components/cliente/entrega";
 import { useCliente } from "@/components/cliente/proveedor";
 import { AreaTexto, Boton, Campo, Cargando, Vacio } from "@/components/ui";
 import { cop } from "@/lib/formato";
@@ -25,6 +26,9 @@ export default function Pedir() {
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
   const [referencia, setReferencia] = useState("");
+  const [detalle, setDetalle] = useState("");
+  const [verBarrios, setVerBarrios] = useState(false);
+  const [bonoLluvia, setBonoLluvia] = useState(false);
   const [metodo, setMetodo] = useState<MetodoPago>("efectivo");
   const [pagaCon, setPagaCon] = useState<number | "">("");
   const [notas, setNotas] = useState("");
@@ -42,6 +46,7 @@ export default function Pedir() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (g.direccion) setDireccion(g.direccion);
       if (g.referencia) setReferencia(g.referencia);
+      if (g.detalle) setDetalle(g.detalle);
       if (g.zonaId) setZonaId(g.zonaId);
     } catch {
       // sin datos guardados
@@ -53,6 +58,13 @@ export default function Pedir() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setTelefono((t) => t || perfil.telefono || "");
   }, [perfil]);
+
+  const cot = useCotizacion({
+    session,
+    activo: entrega === "domicilio" && !!config?.calculo_distancia,
+    direccion,
+    zonaId,
+  });
 
   if (cargandoSesion || !config) return <Cargando />;
 
@@ -70,7 +82,11 @@ export default function Pedir() {
 
   const nombreCompleto = `${perfil?.nombre ?? ""} ${perfil?.apellido ?? ""}`.trim();
   const zona = zonas.find((z) => z.id === zonaId);
-  const domicilio = entrega === "domicilio" ? zona?.costo ?? 0 : 0;
+  const porDistancia = config.calculo_distancia;
+  const costoBase = entrega !== "domicilio" ? 0 : porDistancia ? (cot.estado === "listo" ? cot.costo ?? 0 : 0) : zona?.costo ?? 0;
+  const lluvia = entrega === "domicilio" && config.lluvia_activa && bonoLluvia ? config.recargo_lluvia : 0;
+  const domicilio = costoBase + lluvia;
+  const domicilioListo = entrega !== "domicilio" || (!!zona && (!porDistancia || cot.estado === "listo"));
   const total = totalCarrito + domicilio;
   const faltaMinimo = config.pedido_minimo > totalCarrito;
   const metodos: { id: MetodoPago; texto: string; detalle: string; activo: boolean }[] = [
@@ -82,8 +98,9 @@ export default function Pedir() {
 
   async function pedir() {
     if (!session) return;
-    if (entrega === "domicilio" && !zona) return avisar("Elige tu zona de entrega", "error");
+    if (entrega === "domicilio" && !zona) return avisar("Elige tu barrio", "error");
     if (entrega === "domicilio" && direccion.trim().length < 5) return avisar("Escribe la dirección de entrega", "error");
+    if (!domicilioListo) return avisar(cot.error ?? "Espera a que se calcule el domicilio", "error");
     setEnviando(true);
     const { data, error } = await supabase.rpc("crear_pedido_app", {
       p_items: carrito.map((l) => ({ producto_id: l.producto_id, variante: l.variante, cantidad: l.cantidad, notas: l.notas || null })),
@@ -96,10 +113,13 @@ export default function Pedir() {
       p_referencia: entrega === "domicilio" ? referencia : null,
       p_paga_con: metodo === "efectivo" && pagaCon ? pagaCon : null,
       p_notas: notas || null,
+      p_detalle_direccion: entrega === "domicilio" ? detalle || null : null,
+      p_cotizacion_id: entrega === "domicilio" && porDistancia ? cot.id ?? null : null,
+      p_bono_lluvia: lluvia > 0,
     });
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
-    window.localStorage.setItem(CLAVE_DATOS, JSON.stringify({ direccion, referencia, zonaId }));
+    window.localStorage.setItem(CLAVE_DATOS, JSON.stringify({ direccion, referencia, detalle, zonaId }));
     vaciar();
     router.replace(`/pedido/${data}`);
   }
@@ -124,24 +144,105 @@ export default function Pedir() {
                   )}
                 </div>
                 {entrega === "domicilio" && (
-                  <div className="mt-4 space-y-3">
+                  <div className="mt-5 space-y-5">
                     <div>
-                      <span className="mb-1 block text-sm font-medium text-humo">Zona de entrega</span>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {zonas.map((z) => (
-                          <button
-                            key={z.id}
-                            onClick={() => setZonaId(z.id)}
-                            className={`flex justify-between rounded-xl border-2 px-3 py-2.5 text-left text-sm ${zonaId === z.id ? "border-oro bg-oro/5" : "border-arena"}`}
-                          >
-                            <span className="font-semibold">{z.nombre}</span>
-                            <span>{cop(z.costo)}</span>
+                      <span className="mb-1.5 block text-sm font-bold">
+                        Barrio <span className="text-peligro">*</span>
+                      </span>
+                      {zona ? (
+                        <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-oro bg-oro/5 px-4 py-3">
+                          <span className="min-w-0">
+                            <span className="block font-bold">{zona.nombre}</span>
+                            <span className="text-sm text-humo">
+                              {!porDistancia
+                                ? `Domicilio ${cop(zona.costo)}`
+                                : cot.estado === "listo"
+                                  ? `Domicilio ${cop(cot.costo ?? 0)}`
+                                  : "El domicilio se calcula con tu dirección"}
+                            </span>
+                          </span>
+                          <button type="button" onClick={() => setVerBarrios(true)} className="shrink-0 text-sm font-semibold text-oro-oscuro underline">
+                            Cambiar
                           </button>
-                        ))}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setVerBarrios(true)}
+                          className="flex w-full items-center justify-between rounded-2xl border-2 border-dashed border-arena px-4 py-3.5 text-left font-semibold text-humo hover:border-oro"
+                        >
+                          Elige tu barrio
+                          <span className="text-xl">›</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div>
+                      <span className="mb-1.5 block text-sm font-bold">
+                        ¿A dónde lo llevamos? <span className="text-peligro">*</span>
+                      </span>
+                      <div className="space-y-2.5 rounded-2xl border border-arena p-3">
+                        <Campo
+                          aria-label="Dirección"
+                          autoComplete="street-address"
+                          value={direccion}
+                          onChange={(e) => setDireccion(e.target.value)}
+                          placeholder="Dirección. Ej. Calle 32B # 32C Sur-02"
+                          maxLength={200}
+                        />
+                        <Campo
+                          aria-label="Edificio, torre o apartamento"
+                          value={detalle}
+                          onChange={(e) => setDetalle(e.target.value)}
+                          placeholder="Edificio, torre o apartamento. Opcional"
+                          maxLength={200}
+                        />
+                        <Campo
+                          aria-label="Indicaciones para el domiciliario"
+                          value={referencia}
+                          onChange={(e) => setReferencia(e.target.value)}
+                          placeholder="Indicaciones para el domiciliario. Opcional"
+                          maxLength={300}
+                        />
                       </div>
                     </div>
-                    <Campo etiqueta="Dirección" autoComplete="street-address" value={direccion} onChange={(e) => setDireccion(e.target.value)} placeholder="Calle 10 # 43-25 apto 501" />
-                    <Campo etiqueta="Barrio, unidad o indicaciones" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
+
+                    <MapaDireccion
+                      direccion={direccion}
+                      ciudad={config.ciudad}
+                      lat={cot.estado === "listo" || cot.estado === "error" ? cot.lat : undefined}
+                      lng={cot.estado === "listo" || cot.estado === "error" ? cot.lng : undefined}
+                    />
+
+                    {porDistancia && (
+                      <div
+                        className={`rounded-2xl px-4 py-3 text-sm ${
+                          cot.estado === "error" ? "bg-peligro/10 text-peligro" : cot.estado === "listo" ? "bg-ok/10 text-ok" : "bg-marmol text-humo"
+                        }`}
+                        aria-live="polite"
+                      >
+                        {cot.estado === "inactivo" && "Elige tu barrio y escribe la dirección para calcular el domicilio."}
+                        {cot.estado === "calculando" && "Calculando la distancia desde el restaurante…"}
+                        {cot.estado === "listo" && (
+                          <span className="font-semibold">
+                            Estás a {String(cot.km).replace(".", ",")} km · Domicilio {cop(cot.costo ?? 0)}
+                            {cot.simulado && <span className="block text-xs font-normal text-humo">En la demostración la distancia es simulada.</span>}
+                          </span>
+                        )}
+                        {cot.estado === "error" && cot.error}
+                        {cot.estado === "no_disponible" && "No pudimos calcular el domicilio en este momento. Llámanos para confirmar."}
+                      </div>
+                    )}
+
+                    {config.lluvia_activa && config.recargo_lluvia > 0 && (
+                      <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-arena p-3">
+                        <input type="checkbox" checked={bonoLluvia} onChange={(e) => setBonoLluvia(e.target.checked)} className="mt-1 h-5 w-5 accent-[#a8823f]" />
+                        <span className="text-sm">
+                          <span className="block font-semibold">Está lloviendo. Agregar bono de {cop(config.recargo_lluvia)} para el domiciliario</span>
+                          <span className="text-humo">No es obligatorio.</span>
+                        </span>
+                      </label>
+                    )}
                   </div>
                 )}
                 {entrega === "recoger" && config.direccion && (
@@ -227,7 +328,13 @@ export default function Pedir() {
             {entrega === "domicilio" && (
               <div className="flex justify-between">
                 <span className="text-humo">Domicilio</span>
-                <span>{zona ? cop(zona.costo) : "Elige zona"}</span>
+                <span>{domicilioListo ? cop(costoBase) : !zona ? "Elige barrio" : "Por calcular"}</span>
+              </div>
+            )}
+            {lluvia > 0 && (
+              <div className="flex justify-between">
+                <span className="text-humo">Bono por lluvia</span>
+                <span>{cop(lluvia)}</span>
               </div>
             )}
             <div className="flex justify-between pt-1 text-xl font-bold">
@@ -240,7 +347,7 @@ export default function Pedir() {
             variante="oro"
             tamano="lg"
             className="mt-4 w-full"
-            disabled={!session || !config.app_abierta || faltaMinimo}
+            disabled={!session || !config.app_abierta || faltaMinimo || !domicilioListo}
             cargando={enviando}
             onClick={pedir}
           >
@@ -248,6 +355,13 @@ export default function Pedir() {
           </Boton>
           <p className="mt-2 text-center text-xs text-humo">El restaurante confirmará tu pedido en unos minutos.</p>
         </aside>
+        <SelectorBarrio
+          abierto={verBarrios}
+          alCerrar={() => setVerBarrios(false)}
+          zonas={zonas}
+          mostrarCosto={!config.calculo_distancia}
+          alElegir={(z) => setZonaId(z.id)}
+        />
       </div>
     </div>
   );

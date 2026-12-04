@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { avisar } from "@/components/avisos";
 import { Boton, Campo } from "@/components/ui";
 import { mensajeError } from "@/lib/supabase";
 import { useCliente } from "./proveedor";
+
+const CLAVE_CORREO = "ikigai-ultimo-correo";
 
 export function AccesoCliente({ titulo = "Entra para hacer tu pedido" }: { titulo?: string }) {
   const { supabase } = useCliente();
@@ -18,6 +20,28 @@ export function AccesoCliente({ titulo = "Entra para hacer tu pedido" }: { titul
   const [enviando, setEnviando] = useState(false);
   const [revisarCorreo, setRevisarCorreo] = useState(false);
 
+  // Si ya entró antes en este celular, se recuerda su correo
+  useEffect(() => {
+    try {
+      const c = window.localStorage.getItem(CLAVE_CORREO);
+      if (c) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setEmail(c);
+        setModo("entrar");
+      }
+    } catch {
+      // sin almacenamiento
+    }
+  }, []);
+
+  function recordar() {
+    try {
+      window.localStorage.setItem(CLAVE_CORREO, email.trim().toLowerCase());
+    } catch {
+      // sin almacenamiento
+    }
+  }
+
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -30,12 +54,14 @@ export function AccesoCliente({ titulo = "Entra para hacer tu pedido" }: { titul
       });
       setEnviando(false);
       if (error) return setError(mensajeError(error));
+      recordar();
       if (!data.session) setRevisarCorreo(true);
       else avisar(`¡Bienvenido, ${nombre.split(" ")[0]}!`);
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: clave });
       setEnviando(false);
       if (error) return setError(mensajeError(error).replace("Usuario o clave", "Correo o clave"));
+      recordar();
     }
   }
 

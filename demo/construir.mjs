@@ -44,7 +44,7 @@ await esbuild.build({
   outfile: path.join(dist, "app.js"),
   jsx: "automatic",
   minify: true,
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: { "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_DEMO": '"1"' },
   plugins: [demoPlugin],
   logLevel: "warning",
   external: ["node:*"],

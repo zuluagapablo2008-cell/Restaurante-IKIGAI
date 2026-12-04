@@ -21,11 +21,15 @@ insert into public.mesas (nombre, tipo, zona, orden) values
   ('DiDi', 'didi', 'Plataformas', 21),
   ('Para llevar', 'llevar', 'Plataformas', 22);
 
--- Zonas de ejemplo. El restaurante debe definir las reales en la app del dueño
+-- Barrios de ejemplo. El restaurante pone los reales en la app del dueño.
+-- El costo solo se usa cuando el cálculo por distancia no está activo.
 insert into public.zonas_domicilio (nombre, costo, orden) values
-  ('Cerca hasta 2 km', 5000, 1),
-  ('Media de 2 a 5 km', 8000, 2),
-  ('Lejos de 5 a 8 km', 12000, 3);
+  ('Centro', 6000, 1),
+  ('El Prado', 7100, 2),
+  ('La Floresta', 8100, 3),
+  ('San Fernando', 9000, 4),
+  ('Los Alpes', 10800, 5),
+  ('Otro barrio', 8000, 99);
 
 insert into public.categorias (nombre, descripcion, orden) values ('Entradas', null, 1);
 insert into public.productos (categoria_id, nombre, descripcion, precio, precio_medio, etiquetas, orden) values
@@ -186,6 +190,12 @@ insert into public.productos (categoria_id, nombre, descripcion, precio, precio_
   ((select id from public.categorias where nombre = 'Margaritas'), 'Margaritas 2x1', 'Dos margaritas por $39.500. Sabores: coco, maracuyá, kiwi, tamarindo o tradicional. Escribe en la nota los sabores.', 39500, null, '{recomendado}', 1);
 
 -- Fotos de la carta
+-- Grupos de la portada de la app
+update public.categorias set grupo = 'Rollos' where nombre in ('Rollos de festival', 'Rollos Ikigai', 'Rollos clásicos');
+update public.categorias set grupo = 'Especialidades' where nombre in ('Otras especialidades', 'Nigiris');
+update public.categorias set grupo = 'Ramen, bowls y wok' where nombre in ('Ramen y bowls', 'Arroz wok');
+update public.categorias set grupo = 'Bebidas' where nombre in ('Sodas saborizadas', 'Limonadas y jugos', 'Otras bebidas', 'Cervezas', 'Margaritas');
+
 update public.categorias set imagen_url = '/fotos/entradas.webp' where nombre = 'Entradas';
 update public.categorias set imagen_url = '/fotos/festival.webp' where nombre = 'Rollos de festival';
 update public.categorias set imagen_url = '/fotos/autor.webp' where nombre = 'Rollos Ikigai';

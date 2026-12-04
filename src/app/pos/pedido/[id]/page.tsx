@@ -146,7 +146,7 @@ export default function PaginaPedido() {
         </div>
         {pedido.canal === "app" && (
           <div className="mt-2 rounded-xl bg-marmol p-2 text-xs">
-            {pedido.tipo_entrega === "domicilio" ? `${pedido.direccion} · ` : "Recoge en el restaurante · "}
+            {pedido.tipo_entrega === "domicilio" ? `${pedido.direccion}${pedido.detalle_direccion ? `, ${pedido.detalle_direccion}` : ""} · ` : "Recoge en el restaurante · "}
             {pedido.cliente_telefono}
           </div>
         )}

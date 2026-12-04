@@ -2,8 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
-import { useSesion } from "@/lib/hooks";
-import type { Configuracion, Perfil } from "@/lib/tipos";
+import { useCarta, useSesion } from "@/lib/hooks";
+import type { Categoria, Configuracion, Perfil, Producto } from "@/lib/tipos";
 
 export interface LineaCarrito {
   clave: string;
@@ -26,6 +26,13 @@ interface ContextoCliente {
   entrega: TipoEntregaApp | null;
   elegirEntrega: (t: TipoEntregaApp) => void;
   config: Configuracion | null;
+  carta: {
+    categorias: Categoria[];
+    productos: Producto[];
+    promos: Record<number, number>;
+    populares: number[];
+    cargando: boolean;
+  };
   carrito: LineaCarrito[];
   agregar: (l: Omit<LineaCarrito, "clave">) => void;
   cambiarCantidad: (clave: string, cantidad: number) => void;
@@ -50,6 +57,12 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
   const { supabase, session, perfil, cargando, salir, recargarPerfil } = useSesion("cliente");
   const [config, setConfig] = useState<Configuracion | null>(null);
   const [entrega, setEntrega] = useState<TipoEntregaApp | null>(null);
+  const { categorias, productos, promos, cargando: cargandoCarta } = useCarta(supabase, "app");
+  const [populares, setPopulares] = useState<number[]>([]);
+
+  useEffect(() => {
+    supabase.rpc("productos_populares", { p_limite: 8 }).then(({ data }) => setPopulares(Array.isArray(data) ? (data as number[]) : []));
+  }, [supabase]);
   const [carrito, setCarrito] = useState<LineaCarrito[]>([]);
   const [listo, setListo] = useState(false);
 
@@ -121,6 +134,7 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
         entrega,
         elegirEntrega,
         config,
+        carta: { categorias, productos, promos, populares, cargando: cargandoCarta },
         carrito,
         agregar,
         cambiarCantidad,
