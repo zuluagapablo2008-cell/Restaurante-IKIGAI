@@ -31,8 +31,8 @@ function Fondo({ children }: { children: ReactNode }) {
 export function Bienvenida() {
   return (
     <Fondo>
-      <p className="mb-4 text-center text-sm text-white/80">Crea tu cuenta para pedir a domicilio o recoger en el local.</p>
-      <AccesoCliente titulo="Empecemos" />
+      <p className="mb-4 text-center text-sm text-white/80">Pide a domicilio o para recoger en el local.</p>
+      <AccesoCliente />
     </Fondo>
   );
 }
@@ -42,7 +42,6 @@ export function CompletarPerfil() {
   const { supabase, perfil, recargarPerfil, salir } = useCliente();
   const [nombre, setNombre] = useState(perfil?.nombre ?? "");
   const [apellido, setApellido] = useState(perfil?.apellido ?? "");
-  const [telefono, setTelefono] = useState(perfil?.telefono ?? "");
   const [enviando, setEnviando] = useState(false);
 
   async function guardar(e: React.FormEvent) {
@@ -51,7 +50,7 @@ export function CompletarPerfil() {
     const { error } = await supabase.rpc("completar_mi_perfil", {
       p_nombre: nombre.trim(),
       p_apellido: apellido.trim(),
-      p_telefono: telefono.trim() || null,
+      p_telefono: null,
     });
     if (error) {
       setEnviando(false);
@@ -70,9 +69,6 @@ export function CompletarPerfil() {
           <Campo etiqueta="Nombre" autoComplete="given-name" value={nombre} onChange={(e) => setNombre(e.target.value)} required minLength={2} maxLength={60} disabled={!!perfil?.nombre} />
           <Campo etiqueta="Apellido" autoComplete="family-name" value={apellido} onChange={(e) => setApellido(e.target.value)} required minLength={2} maxLength={60} disabled={!!perfil?.apellido} />
         </div>
-        {!perfil?.telefono && (
-          <Campo etiqueta="Celular" type="tel" inputMode="tel" autoComplete="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} required minLength={7} />
-        )}
         <p className="text-xs text-humo">Tu nombre queda registrado en tu cuenta y no se puede cambiar después.</p>
         <Boton type="submit" variante="oro" tamano="lg" className="w-full" cargando={enviando}>
           Continuar

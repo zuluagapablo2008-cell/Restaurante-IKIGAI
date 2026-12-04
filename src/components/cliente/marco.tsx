@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Boton, Cargando, Logo, Modal, Rama } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { Bienvenida, CompletarPerfil } from "./bienvenida";
-import { FotoPlato } from "./carta";
+import { BotonOtroPlato, FotoPlato, useIrALaCarta } from "./carta";
 import { useCliente } from "./proveedor";
 
 export function MarcoCliente({ children }: { children: ReactNode }) {
@@ -14,6 +14,7 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
   const ruta = usePathname();
   const router = useRouter();
   const [verCarrito, setVerCarrito] = useState(false);
+  const irALaCarta = useIrALaCarta();
   const enCheckout = ruta.startsWith("/pedir");
   const enInicio = ruta === "/";
   const conPanel = ruta === "/" || ruta.startsWith("/carta");
@@ -91,6 +92,9 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
                     </div>
                   </li>
                 ))}
+                <li className="py-3">
+                  <BotonOtroPlato alTocar={irALaCarta} />
+                </li>
               </ul>
             )}
             <div className="border-t border-arena p-5">
@@ -146,6 +150,14 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
             </li>
           ))}
         </ul>
+        <div className="mt-2">
+          <BotonOtroPlato
+            alTocar={() => {
+              setVerCarrito(false);
+              irALaCarta();
+            }}
+          />
+        </div>
         {entrega && (
           <p className="mt-3 rounded-xl bg-marmol px-3 py-2 text-sm">
             {entrega === "domicilio" ? "Pedido a domicilio. La dirección te la pedimos al final" : "Pedido para recoger en el local"}

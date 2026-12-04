@@ -15,6 +15,7 @@ export interface Cotizacion {
   lng?: number;
   error?: string;
   simulado?: boolean;
+  porBarrio?: boolean;
 }
 
 // Pide al servidor la distancia y el valor del domicilio para la dirección.
@@ -53,7 +54,7 @@ export function useCotizacion({
         if (!vigente) return;
         if (d.disponible === false) return setCot({ estado: "no_disponible" });
         if (!r.ok || d.error || !d.id) return setCot({ estado: "error", error: d.error ?? "No pudimos calcular el domicilio", lat: d.lat, lng: d.lng });
-        setCot({ estado: "listo", id: d.id, km: d.km, costo: d.costo, lat: d.lat, lng: d.lng, simulado: d.simulado });
+        setCot({ estado: "listo", id: d.id, km: d.km, costo: d.costo, lat: d.lat, lng: d.lng, simulado: d.simulado, porBarrio: d.por_barrio });
       } catch {
         if (vigente) setCot({ estado: "error", error: "Sin conexión. Intenta de nuevo" });
       }

@@ -59,6 +59,13 @@ export default function PaginaDomicilios() {
     };
   }, [supabase, ids, pedidos]);
 
+  if (!puedeCobrar) {
+    return (
+      <div className="p-6">
+        <Vacio titulo="Los domicilios los atiende caja" texto="Desde aquí solo se manejan las mesas." />
+      </div>
+    );
+  }
   if (!cargado || !config) return <Cargando />;
 
   async function accion(p: Pedido, fn: string, args: Record<string, unknown>, ok: string) {

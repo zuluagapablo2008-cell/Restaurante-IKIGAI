@@ -10,7 +10,6 @@ import { mensajeError } from "@/lib/supabase";
 export default function Cuenta() {
   const { supabase, session, perfil, cargandoSesion, salir } = useCliente();
   const [telefono, setTelefono] = useState("");
-  const [clave, setClave] = useState("");
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
@@ -23,7 +22,7 @@ export default function Cuenta() {
   if (!session) {
     return (
       <div className="mx-auto max-w-md px-4 py-8">
-        <AccesoCliente titulo="Entra o crea tu cuenta" />
+        <AccesoCliente />
       </div>
     );
   }
@@ -32,14 +31,6 @@ export default function Cuenta() {
     e.preventDefault();
     setGuardando(true);
     const { error } = await supabase.from("perfiles").update({ telefono: telefono.trim() }).eq("id", session!.user.id);
-    if (!error && clave) {
-      const r = await supabase.auth.updateUser({ password: clave });
-      if (r.error) {
-        setGuardando(false);
-        return avisar(mensajeError(r.error), "error");
-      }
-      setClave("");
-    }
     setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
     avisar("Datos guardados");
@@ -53,17 +44,22 @@ export default function Cuenta() {
           <p className="text-xl font-bold">
             {perfil?.nombre} {perfil?.apellido}
           </p>
-          <p className="text-sm text-humo">{session.user.email}</p>
           <p className="mt-1 text-xs text-humo">Tu nombre quedó registrado en tu cuenta y no se puede cambiar.</p>
         </div>
         <Campo etiqueta="Celular" type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
-        <Campo etiqueta="Nueva clave" type="password" minLength={6} value={clave} onChange={(e) => setClave(e.target.value)} ayuda="Déjala vacía si no la quieres cambiar" />
         <Boton type="submit" variante="primario" className="w-full" cargando={guardando}>
           Guardar
         </Boton>
       </form>
-      <Boton variante="fantasma" className="mt-4 w-full" onClick={salir}>
-        Cerrar sesión
+      <p className="mt-4 text-center text-xs text-humo">Tu cuenta queda guardada en este celular.</p>
+      <Boton
+        variante="fantasma"
+        className="mt-2 w-full"
+        onClick={() => {
+          if (window.confirm("Si sales, tu cuenta y tus pedidos ya no se verán en este celular. ¿Quieres salir?")) salir();
+        }}
+      >
+        Salir de la cuenta
       </Boton>
     </div>
   );

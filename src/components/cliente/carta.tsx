@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { avisar } from "@/components/avisos";
 import { Boton, Modal, Rama } from "@/components/ui";
@@ -7,6 +8,30 @@ import { cop } from "@/lib/formato";
 import { precioConPromo } from "@/lib/hooks";
 import type { Categoria, Producto } from "@/lib/tipos";
 import { useCliente } from "./proveedor";
+
+// Vuelve a la cuadrícula de la carta para agregar otro plato
+export function useIrALaCarta() {
+  const router = useRouter();
+  const ruta = usePathname();
+  return () => {
+    const bajar = () => document.getElementById("carta")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (ruta === "/") return bajar();
+    router.push("/");
+    setTimeout(bajar, 350);
+  };
+}
+
+export function BotonOtroPlato({ alTocar }: { alTocar: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={alTocar}
+      className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-oro/60 py-3 text-sm font-bold text-oro-oscuro transition hover:bg-oro/5"
+    >
+      <span className="text-lg leading-none">+</span> Agregar otro plato
+    </button>
+  );
+}
 
 export interface GrupoCarta {
   slug: string;
@@ -27,12 +52,13 @@ export function slugGrupo(nombre: string) {
 }
 
 // Varias categorías de la carta quedan bajo una sola tarjeta de la portada
-export function armarGrupos(categorias: Categoria[], productos: Producto[], promos: Record<number, number>): GrupoCarta[] {
-  const visibles = productos.filter((p) => p.en_app);
+// Con todos en true incluye lo que no sale en la app y las categorías vacías, para caja
+export function armarGrupos(categorias: Categoria[], productos: Producto[], promos: Record<number, number>, todos = false): GrupoCarta[] {
+  const visibles = todos ? productos : productos.filter((p) => p.en_app);
   const grupos = new Map<string, GrupoCarta>();
   for (const c of categorias) {
     const prods = visibles.filter((p) => p.categoria_id === c.id);
-    if (!prods.length) continue;
+    if (!prods.length && !todos) continue;
     const nombre = c.grupo || c.nombre;
     const slug = slugGrupo(nombre);
     const g = grupos.get(slug) ?? { slug, nombre, imagen: null, categorias: [], cantidad: 0, promo: 0 };
@@ -116,6 +142,69 @@ export function TarjetaProducto({ p, promo, alElegir }: { p: Producto; promo?: n
         </div>
       </div>
     </button>
+  );
+}
+
+// Plato como en la carta impresa: nombre, descripción y precio a la vista.
+// Se agrega con un toque. Tocar el texto abre la ventana para notas.
+export function PlatoCarta({
+  p,
+  promo,
+  enPedido,
+  alAgregar,
+  alAbrir,
+}: {
+  p: Producto;
+  promo?: number;
+  enPedido: number;
+  alAgregar: (p: Producto, variante: "entero" | "medio") => void;
+  alAbrir: (p: Producto) => void;
+}) {
+  const opciones: { v: "entero" | "medio"; texto: string; precio: number }[] = p.precio_medio
+    ? [
+        { v: "medio", texto: "Medio", precio: p.precio_medio },
+        { v: "entero", texto: "Entero", precio: p.precio },
+      ]
+    : [{ v: "entero", texto: "", precio: p.precio }];
+
+  return (
+    <article className={`flex flex-col rounded-3xl bg-white p-4 shadow-sm ring-1 transition ${enPedido ? "ring-2 ring-oro" : "ring-arena"} ${p.agotado ? "opacity-60" : ""}`}>
+      <button type="button" onClick={() => alAbrir(p)} disabled={p.agotado} className="flex-1 text-left">
+        <div className="flex items-start justify-between gap-3">
+          <h3 className="font-bold uppercase leading-tight tracking-wide">{p.nombre}</h3>
+          {!p.precio_medio && (
+            <span className="shrink-0 text-right">
+              <span className="block font-bold text-oro-oscuro">{cop(precioConPromo(p.precio, promo))}</span>
+              {promo ? <span className="text-xs text-humo line-through">{cop(p.precio)}</span> : null}
+            </span>
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {promo ? <span className="rounded-full bg-ok px-2 py-0.5 text-[0.65rem] font-bold text-white">-{promo}%</span> : null}
+          <Etiquetas p={p} />
+        </div>
+        {p.descripcion && <p className="mt-1.5 text-sm leading-snug text-humo">{p.descripcion}</p>}
+      </button>
+
+      <div className="mt-3 flex items-center gap-2">
+        {p.agotado ? (
+          <span className="w-full rounded-xl bg-peligro/10 py-2 text-center text-sm font-bold text-peligro">Agotado hoy</span>
+        ) : (
+          opciones.map((o) => (
+            <button
+              key={o.v}
+              type="button"
+              onClick={() => alAgregar(p, o.v)}
+              className="flex flex-1 items-center justify-between gap-2 rounded-xl bg-marmol px-3 py-2 text-sm font-semibold transition hover:bg-arena active:scale-[0.98]"
+            >
+              <span>{o.texto ? `${o.texto} ${cop(precioConPromo(o.precio, promo))}` : "Agregar"}</span>
+              <span className="fondo-dorado flex h-6 w-6 items-center justify-center rounded-full text-white">+</span>
+            </button>
+          ))
+        )}
+      </div>
+      {enPedido > 0 && <p className="mt-2 text-xs font-semibold text-oro-oscuro">{enPedido} en tu pedido</p>}
+    </article>
   );
 }
 

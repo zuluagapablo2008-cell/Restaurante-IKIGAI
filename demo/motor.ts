@@ -295,6 +295,13 @@ export function crearCliente(motor: Motor) {
         await iniciar(id, email.trim().toLowerCase());
         return { data: { session: sesion }, error: null };
       },
+      async signInAnonymously({ options }: { options?: { data?: Fila } } = {}) {
+        const correo = `anonimo-${crypto.randomUUID()}@demo.local`;
+        const id = await motor.crearUsuario(correo, crypto.randomUUID(), {}, options?.data ?? {});
+        motor.avisarCambio();
+        await iniciar(id, correo);
+        return { data: { session: sesion }, error: null };
+      },
       async signOut() {
         cambiar("SIGNED_OUT", null);
         return { error: null };

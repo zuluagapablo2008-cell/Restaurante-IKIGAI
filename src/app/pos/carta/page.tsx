@@ -1,37 +1,53 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePersonal } from "@/components/acceso-personal";
 import { avisar } from "@/components/avisos";
-import { AreaTexto, Boton, Campo, Cargando, Insignia, Interruptor, Modal, Selector } from "@/components/ui";
+import { armarGrupos, Etiquetas, FotoPlato } from "@/components/cliente/carta";
+import { AreaTexto, Boton, Campo, Cargando, Insignia, Interruptor, Modal, Selector, Vacio } from "@/components/ui";
 import { cop, DIAS_SEMANA } from "@/lib/formato";
-import { useCarta } from "@/lib/hooks";
+import { precioConPromo, useCarta } from "@/lib/hooks";
 import { mensajeError } from "@/lib/supabase";
 import type { Categoria, Producto, Promocion } from "@/lib/tipos";
 
 type Edicion = Partial<Producto> & { id?: number };
 
-export default function GestionCarta() {
-  const { supabase } = usePersonal();
-  const { categorias, productos, cargando, recargar } = useCarta(supabase, "mesa", true);
+// La carta desde caja: se ve como la del cliente y cada plato se apaga o se
+// prende con un toque. Los cambios llegan al instante a la app y a las mesas.
+export default function CartaCaja() {
+  const { supabase, puedeCobrar } = usePersonal();
+  const { categorias, productos, promos, cargando, recargar } = useCarta(supabase, "mesa", true);
   const [vista, setVista] = useState<"productos" | "promociones">("productos");
-  const [cat, setCat] = useState<number | null>(null);
+  const [grupoSlug, setGrupoSlug] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [editando, setEditando] = useState<Edicion | null>(null);
   const [editCat, setEditCat] = useState<Partial<Categoria> | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const grupos = useMemo(() => armarGrupos(categorias, productos, promos, true), [categorias, productos, promos]);
 
+  if (!puedeCobrar) {
+    return (
+      <div className="p-6">
+        <Vacio titulo="La carta la maneja caja" texto="Pídele a caja que marque los platos agotados." />
+      </div>
+    );
+  }
   if (cargando) return <Cargando />;
-  const catActual = cat ?? categorias[0]?.id;
-  const lista = busqueda
-    ? productos.filter((p) => p.nombre.toLowerCase().includes(busqueda.toLowerCase()))
-    : productos.filter((p) => p.categoria_id === catActual);
 
-  async function cambiar(p: Producto, cambios: Partial<Producto>) {
+  const grupo = grupos.find((g) => g.slug === grupoSlug);
+  const agotados = productos.filter((p) => p.agotado && p.activo);
+  const texto = busqueda.trim().toLowerCase();
+  const encontrados = texto ? productos.filter((p) => p.nombre.toLowerCase().includes(texto)) : [];
+
+  async function cambiar(p: Producto, cambios: Partial<Producto>, aviso?: string) {
     const { error } = await supabase.from("productos").update(cambios).eq("id", p.id);
     if (error) return avisar(mensajeError(error), "error");
+    if (aviso) avisar(aviso);
     recargar();
   }
+
+  const alternarAgotado = (p: Producto) =>
+    cambiar(p, { agotado: !p.agotado }, p.agotado ? `${p.nombre} vuelve a estar disponible` : `${p.nombre} quedó agotado`);
 
   async function guardarProducto() {
     if (!editando) return;
@@ -40,7 +56,7 @@ export default function GestionCarta() {
       descripcion: editando.descripcion?.trim() || null,
       precio: Number(editando.precio) || 0,
       precio_medio: editando.precio_medio ? Number(editando.precio_medio) : null,
-      categoria_id: editando.categoria_id ?? catActual,
+      categoria_id: editando.categoria_id ?? grupo?.categorias[0]?.id ?? categorias[0]?.id,
       etiquetas: editando.etiquetas ?? [],
       imagen_url: editando.imagen_url ?? null,
     };
@@ -51,7 +67,7 @@ export default function GestionCarta() {
       : await supabase.from("productos").insert({ ...datos, orden: 999 });
     setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
-    avisar("Producto guardado");
+    avisar("Plato guardado");
     setEditando(null);
     recargar();
   }
@@ -68,7 +84,7 @@ export default function GestionCarta() {
 
   async function guardarCategoria() {
     if (!editCat?.nombre?.trim()) return;
-    const datos = { nombre: editCat.nombre.trim(), descripcion: editCat.descripcion?.trim() || null };
+    const datos = { nombre: editCat.nombre.trim(), descripcion: editCat.descripcion?.trim() || null, grupo: editCat.grupo?.trim() || null };
     const { error } = editCat.id
       ? await supabase.from("categorias").update(datos).eq("id", editCat.id)
       : await supabase.from("categorias").insert({ ...datos, orden: categorias.length + 1 });
@@ -81,16 +97,20 @@ export default function GestionCarta() {
   const alternar = (e: string) =>
     setEditando((x) => (x ? { ...x, etiquetas: etiquetas.includes(e) ? etiquetas.filter((y) => y !== e) : [...etiquetas.filter((y) => !(e.startsWith("picante") && y.startsWith("picante"))), e] } : x));
 
+  const tarjeta = (p: Producto) => (
+    <PlatoCaja key={p.id} p={p} promo={promos[p.id]} alAgotar={alternarAgotado} alCambiar={cambiar} alEditar={setEditando} />
+  );
+
   return (
     <div className="mx-auto max-w-6xl p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="titulo text-4xl">Carta</h1>
-          <p className="text-sm text-humo">Los cambios se ven al instante en la app, el POS y los meseros. Cada cambio de precio queda en la auditoría.</p>
+          <p className="text-sm text-humo">Toca Disponible para marcar un plato agotado. La app y las mesas lo ven al instante. Los cambios de precio quedan en la auditoría.</p>
         </div>
         <div className="flex gap-1 rounded-xl bg-white p-1 text-sm font-semibold">
           <button onClick={() => setVista("productos")} className={`rounded-lg px-4 py-2 ${vista === "productos" ? "bg-tinta text-white" : ""}`}>
-            Productos
+            Platos
           </button>
           <button onClick={() => setVista("promociones")} className={`rounded-lg px-4 py-2 ${vista === "promociones" ? "bg-tinta text-white" : ""}`}>
             Promociones
@@ -102,106 +122,111 @@ export default function GestionCarta() {
         <Promociones categorias={categorias} productos={productos} />
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap gap-2">
-            <input
-              type="search"
-              placeholder="Buscar producto"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              className="min-w-0 flex-1 rounded-xl border border-arena bg-white px-3 py-2.5"
-            />
-            <Boton variante="oro" onClick={() => setEditando({ categoria_id: catActual, etiquetas: [] })}>
-              + Producto
-            </Boton>
-          </div>
-          {!busqueda && (
-            <div className="sin-barra mb-4 flex gap-2 overflow-x-auto pb-1">
-              {categorias.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setCat(c.id)}
-                  onDoubleClick={() => setEditCat(c)}
-                  className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${catActual === c.id ? "bg-tinta text-white" : "bg-white"} ${!c.activo ? "opacity-50" : ""}`}
-                >
-                  {c.nombre}
-                </button>
-              ))}
-              <button onClick={() => setEditCat({})} className="whitespace-nowrap rounded-full border border-dashed border-humo px-4 py-2 text-sm">
-                + Categoría
-              </button>
-            </div>
-          )}
-          {!busqueda && catActual && (
-            <div className="mb-3 flex items-center gap-3 text-sm">
-              <button className="font-semibold text-oro-oscuro" onClick={() => setEditCat(categorias.find((c) => c.id === catActual) ?? null)}>
-                Editar categoría
-              </button>
-              <Interruptor
-                activo={categorias.find((c) => c.id === catActual)?.activo ?? true}
-                etiqueta="Visible"
-                alCambiar={async (v) => {
-                  await supabase.from("categorias").update({ activo: v }).eq("id", catActual);
-                  recargar();
-                }}
-              />
-            </div>
-          )}
+          <input
+            type="search"
+            placeholder="Buscar un plato"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            className="mb-4 w-full rounded-xl border border-arena bg-white px-3 py-2.5"
+          />
 
-          <div className="overflow-x-auto rounded-2xl border border-arena bg-white">
-            <table className="w-full text-sm">
-              <thead className="bg-marmol text-left text-xs uppercase text-humo">
-                <tr>
-                  <th className="px-4 py-2">Producto</th>
-                  <th className="px-4 py-2 text-right">Precio</th>
-                  <th className="px-4 py-2 text-right">½ rollo</th>
-                  <th className="px-4 py-2">Visible</th>
-                  <th className="px-4 py-2">Agotado</th>
-                  <th className="px-4 py-2">En app</th>
-                  <th className="px-4 py-2" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-arena">
-                {lista.map((p) => (
-                  <tr key={p.id} className={!p.activo ? "opacity-50" : ""}>
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-3">
-                        {p.imagen_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={p.imagen_url} alt="" className="h-10 w-10 rounded-lg object-cover" />
-                        ) : (
-                          <div className="h-10 w-10 rounded-lg bg-marmol" />
-                        )}
-                        <div>
-                          <p className="font-semibold">{p.nombre}</p>
-                          <p className="line-clamp-1 max-w-xs text-xs text-humo">{p.descripcion}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2 text-right font-semibold">{cop(p.precio)}</td>
-                    <td className="px-4 py-2 text-right">{p.precio_medio ? cop(p.precio_medio) : ""}</td>
-                    <td className="px-4 py-2">
-                      <Interruptor activo={p.activo} alCambiar={(v) => cambiar(p, { activo: v })} />
-                    </td>
-                    <td className="px-4 py-2">
-                      <Interruptor activo={p.agotado} alCambiar={(v) => cambiar(p, { agotado: v })} />
-                    </td>
-                    <td className="px-4 py-2">
-                      <Interruptor activo={p.en_app} alCambiar={(v) => cambiar(p, { en_app: v })} />
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      <button className="font-semibold text-oro-oscuro" onClick={() => setEditando(p)}>
-                        Editar
+          {texto ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {encontrados.map(tarjeta)}
+              {!encontrados.length && <p className="text-sm text-humo">No hay platos con ese nombre.</p>}
+            </div>
+          ) : !grupo ? (
+            <>
+              {agotados.length > 0 && (
+                <div className="mb-5 rounded-2xl bg-peligro/5 p-3 ring-1 ring-peligro/20">
+                  <p className="mb-2 text-sm font-bold text-peligro">Agotados ahora · {agotados.length}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {agotados.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => alternarAgotado(p)}
+                        className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold ring-1 ring-peligro/30 hover:ring-ok"
+                        title="Tocar para volver a ofrecerlo"
+                      >
+                        {p.nombre} <span className="text-ok">· Activar</span>
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {grupos.map((g) => {
+                  const ids = new Set(g.categorias.map((c) => c.id));
+                  const delGrupo = productos.filter((p) => ids.has(p.categoria_id));
+                  const sinStock = delGrupo.filter((p) => p.agotado && p.activo).length;
+                  return (
+                    <button
+                      key={g.slug}
+                      onClick={() => setGrupoSlug(g.slug)}
+                      className="group relative flex flex-col overflow-hidden rounded-3xl bg-white p-2 text-left shadow-sm ring-1 ring-arena transition hover:-translate-y-0.5 hover:shadow-md"
+                    >
+                      <FotoPlato src={g.imagen} alt="" className="aspect-[4/3] w-full rounded-2xl" />
+                      <span className="px-1 pb-1 pt-3 text-center font-bold leading-tight">{g.nombre}</span>
+                      <span className="pb-2 text-center text-xs text-humo">
+                        {delGrupo.length} platos{sinStock ? ` · ${sinStock} agotados` : ""}
+                      </span>
+                      {sinStock > 0 && <span className="absolute left-3 top-3 rounded-full bg-peligro px-2 py-0.5 text-xs font-bold text-white">{sinStock}</span>}
+                    </button>
+                  );
+                })}
+                <button
+                  onClick={() => setEditCat({})}
+                  className="flex min-h-40 items-center justify-center rounded-3xl border-2 border-dashed border-arena text-sm font-semibold text-humo hover:border-oro hover:text-oro-oscuro"
+                >
+                  + Categoría
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mb-2 flex items-center gap-3">
+                <button
+                  onClick={() => setGrupoSlug(null)}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-xl shadow-sm ring-1 ring-arena"
+                  aria-label="Volver a la carta"
+                >
+                  ‹
+                </button>
+                <h2 className="titulo min-w-0 flex-1 truncate text-3xl">{grupo.nombre}</h2>
+              </div>
+              {grupo.categorias.map((c) => {
+                const lista = productos.filter((p) => p.categoria_id === c.id);
+                return (
+                  <section key={c.id} className={`pt-5 ${!c.activo ? "opacity-60" : ""}`}>
+                    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <h3 className="text-xl font-bold">{c.nombre}</h3>
+                      <button className="text-sm font-semibold text-oro-oscuro" onClick={() => setEditCat(c)}>
+                        Editar categoría
+                      </button>
+                      <Interruptor
+                        activo={c.activo}
+                        etiqueta="Visible"
+                        alCambiar={async (v) => {
+                          const { error } = await supabase.from("categorias").update({ activo: v }).eq("id", c.id);
+                          if (error) return avisar(mensajeError(error), "error");
+                          recargar();
+                        }}
+                      />
+                      <Boton variante="secundario" className="ml-auto" onClick={() => setEditando({ categoria_id: c.id, etiquetas: [] })}>
+                        + Plato
+                      </Boton>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{lista.map(tarjeta)}</div>
+                    {!lista.length && <p className="text-sm text-humo">Esta categoría todavía no tiene platos.</p>}
+                  </section>
+                );
+              })}
+            </>
+          )}
         </>
       )}
 
-      <Modal abierto={!!editando} alCerrar={() => setEditando(null)} titulo={editando?.id ? "Editar producto" : "Nuevo producto"}>
+      <Modal abierto={!!editando} alCerrar={() => setEditando(null)} titulo={editando?.id ? "Editar plato" : "Nuevo plato"}>
         {editando && (
           <div className="space-y-3">
             <Campo etiqueta="Nombre" value={editando.nombre ?? ""} onChange={(e) => setEditando({ ...editando, nombre: e.target.value })} />
@@ -218,7 +243,7 @@ export default function GestionCarta() {
             </div>
             <Selector
               etiqueta="Categoría"
-              value={editando.categoria_id ?? catActual}
+              value={editando.categoria_id ?? ""}
               onChange={(e) => setEditando({ ...editando, categoria_id: Number(e.target.value) })}
             >
               {categorias.map((c) => (
@@ -270,6 +295,18 @@ export default function GestionCarta() {
           <div className="space-y-3">
             <Campo etiqueta="Nombre" value={editCat.nombre ?? ""} onChange={(e) => setEditCat({ ...editCat, nombre: e.target.value })} />
             <Campo etiqueta="Descripción" value={editCat.descripcion ?? ""} onChange={(e) => setEditCat({ ...editCat, descripcion: e.target.value })} />
+            <Campo
+              etiqueta="Grupo en la carta"
+              list="grupos-carta"
+              value={editCat.grupo ?? ""}
+              onChange={(e) => setEditCat({ ...editCat, grupo: e.target.value })}
+              ayuda="La tarjeta de la portada donde aparece. Vacío para que tenga su propia tarjeta"
+            />
+            <datalist id="grupos-carta">
+              {[...new Set(categorias.map((c) => c.grupo).filter(Boolean))].map((g) => (
+                <option key={g} value={g!} />
+              ))}
+            </datalist>
             <Boton variante="oro" className="w-full" onClick={guardarCategoria}>
               Guardar
             </Boton>
@@ -277,6 +314,53 @@ export default function GestionCarta() {
         )}
       </Modal>
     </div>
+  );
+}
+
+// Plato como lo ve el cliente, con los controles de caja
+function PlatoCaja({
+  p,
+  promo,
+  alAgotar,
+  alCambiar,
+  alEditar,
+}: {
+  p: Producto;
+  promo?: number;
+  alAgotar: (p: Producto) => void;
+  alCambiar: (p: Producto, cambios: Partial<Producto>) => void;
+  alEditar: (p: Producto) => void;
+}) {
+  return (
+    <article className={`flex flex-col rounded-3xl bg-white p-4 shadow-sm ring-1 ${p.agotado ? "ring-2 ring-peligro/50" : "ring-arena"} ${!p.activo ? "opacity-50" : ""}`}>
+      <div className="flex items-start justify-between gap-3">
+        <h4 className="font-bold uppercase leading-tight tracking-wide">{p.nombre}</h4>
+        <span className="shrink-0 text-right text-sm">
+          <span className="block font-bold text-oro-oscuro">{cop(precioConPromo(p.precio, promo))}</span>
+          {p.precio_medio ? <span className="block text-xs text-humo">½ {cop(precioConPromo(p.precio_medio, promo))}</span> : null}
+        </span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+        {promo ? <span className="rounded-full bg-ok px-2 py-0.5 text-[0.65rem] font-bold text-white">-{promo}%</span> : null}
+        <Etiquetas p={p} />
+      </div>
+      {p.descripcion && <p className="mt-1.5 line-clamp-3 text-sm leading-snug text-humo">{p.descripcion}</p>}
+      <button
+        onClick={() => alAgotar(p)}
+        className={`mt-3 rounded-xl py-2.5 text-sm font-bold transition active:scale-[0.98] ${
+          p.agotado ? "bg-peligro text-white" : "bg-ok/10 text-ok ring-1 ring-ok/30 hover:bg-ok/20"
+        }`}
+      >
+        {p.agotado ? "Agotado · tocar para activar" : "Disponible"}
+      </button>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <Interruptor activo={p.en_app} alCambiar={(v) => alCambiar(p, { en_app: v })} etiqueta="En la app" />
+        <Interruptor activo={p.activo} alCambiar={(v) => alCambiar(p, { activo: v })} etiqueta="En la carta" />
+        <button className="ml-auto font-semibold text-oro-oscuro" onClick={() => alEditar(p)}>
+          Editar
+        </button>
+      </div>
+    </article>
   );
 }
 

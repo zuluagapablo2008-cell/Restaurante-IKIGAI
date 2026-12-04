@@ -14,6 +14,7 @@ export default function Ajustes() {
   const [zonas, setZonas] = useState<ZonaDomicilio[]>([]);
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [guardando, setGuardando] = useState(false);
+  const [ubicando, setUbicando] = useState(false);
   const [nuevaZona, setNuevaZona] = useState({ nombre: "", costo: 0 });
   const [nuevaMesa, setNuevaMesa] = useState({ nombre: "", zona: "Adentro" });
   const [tarifas, setTarifas] = useState<TarifaDomicilio[]>([]);
@@ -45,6 +46,24 @@ export default function Ajustes() {
     setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
     avisar("Guardado");
+    cargar();
+  }
+
+  // Guarda la dirección y la ciudad escritas y le pide a Google el punto exacto
+  async function ubicarConGoogle() {
+    if (!cfg) return;
+    setUbicando(true);
+    const g = await supabase.from("configuracion").update({ direccion: (cfg.direccion ?? "").trim(), ciudad: cfg.ciudad.trim() }).eq("id", 1);
+    const token = (await supabase.auth.getSession()).data.session?.access_token;
+    const r = g.error
+      ? null
+      : await fetch("/api/domicilio/ubicar-restaurante", { method: "POST", headers: { Authorization: `Bearer ${token}` } })
+          .then((x) => x.json())
+          .catch(() => ({ error: "Sin conexión" }));
+    setUbicando(false);
+    if (g.error) return avisar(mensajeError(g.error), "error");
+    if (!r || r.error) return avisar(r?.error ?? "No se pudo ubicar", "error");
+    avisar(r.aproximada ? `Ubicado de forma aproximada en ${r.direccion}. Revisa el punto` : `Ubicado en ${r.direccion}`);
     cargar();
   }
 
@@ -102,7 +121,7 @@ export default function Ajustes() {
       <Tarjeta>
         <h2 className="font-bold">Domicilio por distancia</h2>
         <p className="mb-3 text-sm text-humo">
-          La app ubica la dirección del cliente en Google Maps, mide la ruta desde el restaurante y cobra según la tabla. Necesita la llave de Google en el servidor.
+          La app ubica la dirección del cliente en Google Maps, mide la ruta desde el restaurante y cobra según la tabla. Necesita la llave de Google en el servidor. Si Google no responde se cobra el valor del barrio.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <Campo etiqueta="Ciudad" value={cfg.ciudad} onChange={(e) => set({ ciudad: e.target.value })} placeholder="Ciudad del restaurante" />
@@ -123,8 +142,28 @@ export default function Ajustes() {
           <Campo etiqueta="Distancia máxima en km" type="number" step="0.1" value={cfg.domicilio_km_max} onChange={(e) => set({ domicilio_km_max: Number(e.target.value) || 0 })} />
           <Campo etiqueta="Bono por lluvia" type="number" value={cfg.recargo_lluvia} onChange={(e) => set({ recargo_lluvia: Number(e.target.value) || 0 })} />
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-marmol p-3 text-sm">
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs text-humo">Restaurante</span>
+            <span className="font-semibold">{[cfg.direccion, cfg.ciudad].filter(Boolean).join(", ") || "Escribe la dirección arriba"}</span>
+            {cfg.ubicacion_lat && cfg.ubicacion_lng ? (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${cfg.ubicacion_lat},${cfg.ubicacion_lng}`}
+                target="_blank"
+                rel="noreferrer"
+                className="block text-xs font-semibold text-oro-oscuro underline"
+              >
+                Revisar el punto en Google Maps
+              </a>
+            ) : null}
+          </span>
+          <Boton variante="secundario" cargando={ubicando} onClick={ubicarConGoogle}>
+            Ubicar con Google
+          </Boton>
+        </div>
         <p className="mt-2 text-xs text-humo">
-          Para sacar la latitud y la longitud abre Google Maps, haz clic derecho sobre el restaurante y toca los números que aparecen arriba. Quedan copiados.
+          Ubicar con Google toma la dirección del restaurante y llena la latitud y la longitud. Si el punto no queda exacto, abre Google Maps, haz clic
+          derecho sobre el restaurante, copia los números y pégalos aquí.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <Boton
@@ -156,7 +195,7 @@ export default function Ajustes() {
         <div className="grid max-h-80 gap-x-4 overflow-y-auto rounded-xl border border-arena p-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {tarifas.map((t) => (
             <div key={t.hasta_km} className="flex items-center gap-2 border-b border-arena/60 py-1">
-              <span className="w-20 text-humo">Hasta {String(t.hasta_km).replace(".", ",")} km</span>
+              <span className="w-24 whitespace-nowrap text-humo">Hasta {String(t.hasta_km).replace(".", ",")} km</span>
               <input
                 type="number"
                 defaultValue={t.costo}

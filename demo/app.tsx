@@ -31,7 +31,7 @@ import InicioDueno from "../src/app/dueno/page";
 import Reportes from "../src/app/dueno/reportes/page";
 import Aprobaciones from "../src/app/dueno/aprobaciones/page";
 import PaginaAuditoria from "../src/app/dueno/auditoria/page";
-import GestionCarta from "../src/app/dueno/carta/page";
+import CartaCaja from "../src/app/pos/carta/page";
 import Personal from "../src/app/dueno/personal/page";
 import Ajustes from "../src/app/dueno/ajustes/page";
 
@@ -52,7 +52,7 @@ const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
   { patron: "/dueno/reportes", area: "dueno", Pagina: Reportes },
   { patron: "/dueno/aprobaciones", area: "dueno", Pagina: Aprobaciones },
   { patron: "/dueno/auditoria", area: "dueno", Pagina: PaginaAuditoria },
-  { patron: "/dueno/carta", area: "dueno", Pagina: GestionCarta },
+  { patron: "/pos/carta", area: "pos", Pagina: CartaCaja },
   { patron: "/dueno/personal", area: "dueno", Pagina: Personal },
   { patron: "/dueno/ajustes", area: "dueno", Pagina: Ajustes },
 ];
@@ -181,13 +181,13 @@ function Demo() {
         <Hoja alCerrar={() => setVerGuia(false)} titulo="Cómo probar la demostración">
           <ol className="space-y-3 text-sm">
             <li>
-              <b>1. Cliente.</b> Crea una cuenta con tu nombre, apellido y cualquier correo. Toca Domicilio, entra a una categoría de la carta y agrega platos. Al pagar elige el barrio y escribe la dirección: el domicilio se cobra por distancia.
+              <b>1. Cliente.</b> Entra solo con tu nombre y apellido. Toca Domicilio, entra a una sección de la carta y agrega platos con un toque. Al pagar elige el barrio y escribe la dirección: el domicilio se cobra por distancia.
             </li>
             <li>
-              <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y sale la comanda en la Impresora. Luego toca Marcar listo: se abre la factura para revisarla, corregirla e imprimirla sin cerrar el pedido.
+              <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y sale la comanda en la Impresora. Luego toca Marcar listo: se abre la factura para revisarla, corregirla e imprimirla sin cerrar el pedido. En Carta marca un plato agotado y míralo en la app del cliente.
             </li>
             <li>
-              <b>3. Mesero.</b> Abre una mesa libre, agrega platos y envíalos a cocina. Prueba Anular: queda esperando aprobación.
+              <b>3. Mesero.</b> Solo ve las mesas. Abre una mesa libre, agrega platos y envíalos a cocina. Prueba Anular: queda esperando aprobación.
             </li>
             <li>
               <b>4. Dueño.</b> Aprueba o rechaza la anulación, mira el tablero, los reportes del último mes y la auditoría.
@@ -293,8 +293,10 @@ function prepararNavegador(motor: Motor) {
   window.fetch = async (entrada: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
     const esCotizar = url.endsWith("/api/domicilio/cotizar");
-    if (!url.endsWith("/api/personal") && !esCotizar) return fetchOriginal(entrada, init);
+    const esUbicar = url.endsWith("/api/domicilio/ubicar-restaurante");
+    if (!url.endsWith("/api/personal") && !esCotizar && !esUbicar) return fetchOriginal(entrada, init);
     const responder = (cuerpo: object, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json" } });
+    if (esUbicar) return responder({ error: "En la demostración no hay conexión con Google. En la app real este botón ubica el restaurante" }, 400);
     const token = new Headers(init?.headers).get("Authorization")?.replace("Bearer demo-", "") ?? "";
 
     // Cotización del domicilio. En la app real Google mide la ruta; aquí la

@@ -159,6 +159,10 @@ const { error: eM } = await cliente.from("mensajes").insert({ pedido_id: appId, 
 ok(!eM, "cliente escribe en el chat");
 const { error: eM2 } = await cliente.from("mensajes").insert({ pedido_id: pid, de_cliente: true, texto: "hack" });
 ok(!!eM2, "cliente no puede escribir en pedidos ajenos");
+r = await rpc(mesero, "aceptar_pedido_app", { p_pedido_id: appId });
+ok(!!r.error, "un mesero no atiende domicilios");
+const { data: chatMesero } = await mesero.from("mensajes").select("id").eq("pedido_id", appId);
+ok((chatMesero ?? []).length === 0, "un mesero no ve el chat de los domicilios");
 r = await rpc(caja, "aceptar_pedido_app", { p_pedido_id: appId });
 ok(!r.error, "caja acepta pedido de la app y se crea comanda");
 r = await rpc(cliente, "cancelar_mi_pedido", { p_pedido_id: appId });
@@ -217,7 +221,14 @@ r = await rpc(caja, "cambiar_lluvia", { p_activa: false });
 ok(!r.error, "caja activa o quita la lluvia");
 r = await rpc(caja, "aceptar_pedido_app", { p_pedido_id: idDist });
 await rpc(caja, "actualizar_estado_pedido", { p_pedido_id: idDist, p_estado: "listo" });
+r = await rpc(mesero, "actualizar_estado_pedido", { p_pedido_id: idDist, p_estado: "abierto" });
+ok(!!r.error, "un mesero no cambia el estado de un domicilio");
 r = await rpc(mesero, "editar_datos_factura", {
+  p_pedido_id: idDist, p_nombre: "X", p_telefono: "3000000000", p_direccion: "Calle 1 # 2-3", p_detalle_direccion: null,
+  p_referencia: null, p_metodo_pago: "efectivo", p_paga_con: null, p_notas: null,
+});
+ok(!!r.error, "un mesero no corrige facturas de domicilio");
+r = await rpc(caja, "editar_datos_factura", {
   p_pedido_id: idDist, p_nombre: "Ana Gómez", p_telefono: "3001234567", p_direccion: "Carrera 43A # 10-20", p_detalle_direccion: "Torre 3 apto 502",
   p_referencia: "Portería azul", p_metodo_pago: "efectivo", p_paga_con: 50000, p_notas: null,
 });
@@ -231,6 +242,35 @@ const { data: pf } = await caja.from("pedidos").select("*").eq("id", idDist).sin
 ok(r.data === 1 && pf.total === 36000 + 8000 && pf.detalle_direccion === "Torre 3 apto 502" && pf.estado === "listo", `factura revisada sin cerrar el pedido ${pf.total} ${pf.estado}`);
 const { data: audF } = await dueno.from("auditoria").select("accion").eq("pedido_id", idDist);
 ok(["editar_factura", "cambiar_domicilio", "imprimir_factura"].every((a) => audF.some((x) => x.accion === a)), "la factura queda en la auditoría");
+// Carta desde caja
+const prueba = prods.find((p) => p.nombre === "Edamames");
+let up = await mesero.from("productos").update({ agotado: true }).eq("id", prueba.id).select("id");
+ok(!up.error && !(up.data ?? []).length, "un mesero no puede marcar agotados");
+up = await caja.from("productos").update({ agotado: true }).eq("id", prueba.id).select("id");
+ok(!up.error && up.data.length === 1, "caja marca un plato agotado");
+up = await caja.from("productos").update({ agotado: false, precio: 15500 }).eq("id", prueba.id).select("precio");
+ok(!up.error && up.data[0].precio === 15500, "caja cambia el precio");
+const { data: audP } = await dueno.from("auditoria").select("accion, detalle").order("id", { ascending: false }).limit(5);
+ok(audP.some((a) => /precio/.test(a.accion)), "el cambio de precio queda en la auditoría");
+await caja.from("productos").update({ precio: prueba.precio }).eq("id", prueba.id);
+
+// Cliente solo con nombre y apellido
+const anonCli = createClient(url, anon, { auth: { persistSession: false } });
+const { data: sa, error: eA } = await anonCli.auth.signInAnonymously({ options: { data: { nombre: "Luis", apellido: "Pérez" } } });
+ok(!eA && !!sa.session, `entrar solo con nombre y apellido ${eA?.message ?? ""}`);
+const { data: perA } = await anonCli.from("perfiles").select("nombre, apellido, rol").eq("id", sa.user.id).single();
+ok(perA.nombre === "Luis" && perA.apellido === "Pérez" && perA.rol === "cliente", "queda como cliente con su nombre");
+await anonCli.from("perfiles").update({ nombre: "Otro" }).eq("id", sa.user.id);
+const { data: perA2 } = await anonCli.from("perfiles").select("nombre").eq("id", sa.user.id).single();
+ok(perA2.nombre === "Luis", "el nombre no se puede cambiar");
+r = await rpc(anonCli, "crear_pedido_app", {
+  p_items: [{ producto_id: california.id, variante: "entero", cantidad: 1 }],
+  p_tipo_entrega: "recoger", p_nombre: "x", p_telefono: "3009998877", p_metodo_pago: "efectivo",
+});
+ok(!r.error, `pide para recoger con su celular ${r.error ?? ""}`);
+const { data: pA } = await anonCli.from("pedidos").select("cliente_nombre").eq("id", r.data).single();
+ok(pA?.cliente_nombre === "Luis Pérez", "el pedido sale a su nombre");
+
 r = await rpc(anonimo, "productos_populares", { p_limite: 5 });
 ok(Array.isArray(r.data), `lo más pedido ${JSON.stringify(r.data)}`);
 

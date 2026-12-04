@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { avisar } from "@/components/avisos";
 import { AccesoCliente } from "@/components/cliente/acceso-cliente";
+import { BotonOtroPlato } from "@/components/cliente/carta";
 import { MapaDireccion, SelectorBarrio, useCotizacion } from "@/components/cliente/entrega";
 import { useCliente } from "@/components/cliente/proveedor";
 import { AreaTexto, Boton, Campo, Cargando, Vacio } from "@/components/ui";
@@ -225,7 +226,7 @@ export default function Pedir() {
                         {cot.estado === "calculando" && "Calculando la distancia desde el restaurante…"}
                         {cot.estado === "listo" && (
                           <span className="font-semibold">
-                            Estás a {String(cot.km).replace(".", ",")} km · Domicilio {cop(cot.costo ?? 0)}
+                            {cot.porBarrio ? "Domicilio según tu barrio" : `Estás a ${String(cot.km).replace(".", ",")} km`} · {cop(cot.costo ?? 0)}
                             {cot.simulado && <span className="block text-xs font-normal text-humo">En la demostración la distancia es simulada.</span>}
                           </span>
                         )}
@@ -320,6 +321,9 @@ export default function Pedir() {
               </li>
             ))}
           </ul>
+          <div className="mt-3">
+            <BotonOtroPlato alTocar={() => router.push("/")} />
+          </div>
           <div className="mt-3 space-y-1 border-t border-arena pt-3 text-sm">
             <div className="flex justify-between">
               <span className="text-humo">Subtotal</span>

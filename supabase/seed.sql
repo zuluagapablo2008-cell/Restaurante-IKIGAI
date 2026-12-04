@@ -1,7 +1,8 @@
 -- Datos iniciales de Ikigai. Carta 2025 tomada del PDF del restaurante.
 -- Precios en pesos colombianos con impuesto al consumo del 8% incluido.
 
-insert into public.configuracion (id, nombre_negocio, propina_sugerida, impuesto_consumo) values (1, 'Ikigai Fusion Food', 10, 8) on conflict (id) do nothing;
+insert into public.configuracion (id, nombre_negocio, propina_sugerida, impuesto_consumo, direccion, ciudad)
+values (1, 'Ikigai Fusion Food', 10, 8, 'Transversal 31 Sur # 32D-70, Zona 2', 'Envigado, Antioquia') on conflict (id) do nothing;
 
 -- Mesas: 10 adentro, 2 afuera y los canales que funcionan como mesas
 insert into public.mesas (nombre, tipo, zona, orden) values

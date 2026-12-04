@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { armarGrupos, ModalProducto, TarjetaProducto } from "@/components/cliente/carta";
+import { avisar } from "@/components/avisos";
+import { precioConPromo } from "@/lib/hooks";
+import { armarGrupos, ModalProducto, PlatoCarta } from "@/components/cliente/carta";
 import { useCliente } from "@/components/cliente/proveedor";
 import { Cargando, Vacio } from "@/components/ui";
 import type { Producto } from "@/lib/tipos";
 
 export default function GrupoDeLaCarta() {
   const { grupo: slug } = useParams<{ grupo: string }>();
-  const { carta } = useCliente();
+  const { carta, carrito, agregar } = useCliente();
   const { categorias, productos, promos, cargando } = carta;
   const [elegido, setElegido] = useState<Producto | null>(null);
 
@@ -18,6 +20,13 @@ export default function GrupoDeLaCarta() {
   const grupo = grupos.find((g) => g.slug === slug);
   const indice = grupos.findIndex((g) => g.slug === slug);
   const siguiente = indice >= 0 ? grupos[indice + 1] : undefined;
+
+  function agregarRapido(p: Producto, variante: "entero" | "medio") {
+    const base = variante === "medio" && p.precio_medio ? p.precio_medio : p.precio;
+    agregar({ producto_id: p.id, nombre: p.nombre, variante, precio: precioConPromo(base, promos[p.id]), cantidad: 1, notas: "", imagen_url: p.imagen_url });
+    avisar(`Agregaste ${variante === "medio" ? "medio " : ""}${p.nombre}`);
+  }
+  const enPedido = (id: number) => carrito.filter((l) => l.producto_id === id).reduce((a, l) => a + l.cantidad, 0);
 
   if (cargando) return <Cargando texto="Cargando la carta" />;
   if (!grupo) {
@@ -64,9 +73,9 @@ export default function GrupoDeLaCarta() {
                 {c.descripcion && <p className="text-sm text-humo">{c.descripcion}</p>}
               </div>
             )}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {lista.map((p) => (
-                <TarjetaProducto key={p.id} p={p} promo={promos[p.id]} alElegir={setElegido} />
+                <PlatoCarta key={p.id} p={p} promo={promos[p.id]} enPedido={enPedido(p.id)} alAgregar={agregarRapido} alAbrir={setElegido} />
               ))}
             </div>
           </section>

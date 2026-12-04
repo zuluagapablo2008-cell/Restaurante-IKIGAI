@@ -15,15 +15,18 @@ con la opción "Agregar a la pantalla de inicio".
 ## Qué hace cada app
 
 **App del cliente**
-- Al entrar pide crear la cuenta con nombre, apellido, celular y correo. El nombre queda
-  fijo en la base de datos y el cliente no lo puede cambiar, para los beneficios por
-  número de pedidos que vendrán después
+- Al entrar solo pide nombre y apellido. La cuenta queda guardada en el celular, sin
+  correo ni clave. El nombre queda fijo en la base de datos y el cliente no lo puede
+  cambiar, para los beneficios por número de pedidos que vendrán después. El celular
+  se pide al hacer el primer pedido
 - En la portada el cliente elige Domicilio o Recoger en el local. Con domicilio se le
   pide la dirección al pagar, para recoger no
-- La sesión queda guardada en el celular y la clave se puede ver mientras se escribe
 - Carta organizada en una cuadrícula de grupos: Combos, Entradas, Rollos,
   Especialidades, Ensaladas, Ramen, bowls y wok, Menú infantil, Postres y Bebidas.
-  Debajo va Lo más pedido del último mes. Cada grupo abre su propia página
+  Debajo va Lo más pedido del último mes. Cada grupo abre su propia página, donde
+  los platos se ven como en la carta impresa: nombre, descripción y precio, y se
+  agregan con un toque, entero o medio rollo
+- En Tu pedido siempre está el botón Agregar otro plato
 - Rollo entero o medio rollo, notas por plato y promociones con el precio rebajado
 - En computador el pedido se ve siempre en un panel a la derecha
 - Al pagar un domicilio se pide en orden: barrio, dirección, edificio o apartamento
@@ -41,6 +44,10 @@ con la opción "Agregar a la pantalla de inicio".
 - Rappi, DiDi y Para llevar como opciones dentro del mapa, con código del pedido
 - Toma de pedido rápida en celular, tablet o computador, con buscador y notas para cocina
 - Comanda impresa automática en la impresora térmica de caja
+- El mesero solo ve las mesas. Domicilios, carta y caja son de caja y administración
+- Carta en caja con la misma vista del cliente: cada plato se marca agotado con un toque
+  y la app y las mesas lo ven al instante. Desde ahí también se cambian precios, fotos,
+  platos nuevos y promociones, todo en la auditoría
 - Domicilios de la app con alerta sonora, aceptar, rechazar, listo, salió y cobrar.
   Al aceptar sale la comanda para cocina
 - Al marcar listo se abre la factura en vista previa. Se puede corregir nombre,
@@ -59,7 +66,6 @@ con la opción "Agregar a la pantalla de inicio".
 - Descarga de todo en Excel, con una hoja por reporte y el detalle de cada pedido
 - Aprobación de anulaciones y descuentos
 - Auditoría completa que nadie puede borrar
-- Gestión de carta, precios, fotos, agotados y promociones
 - Personal con usuario propio y roles, barrios, tabla de precios por distancia, mesas y ajustes
 
 ## Control contra robos
@@ -84,9 +90,9 @@ pueden saltar desde el navegador ni con conocimientos técnicos.
 
 | Rol | Puede |
 | --- | --- |
-| Mesero | Abrir mesas, tomar pedidos, aceptar domicilios, pedir anulaciones y descuentos |
-| Cajero | Lo del mesero, más cobrar, abrir y cerrar caja y rechazar pedidos de la app |
-| Administrador | Lo del cajero, más aprobar solicitudes, ver reportes, auditoría y editar la carta |
+| Mesero | Solo mesas: abrir, tomar pedidos, pedir anulaciones y descuentos |
+| Cajero | Lo del mesero, más domicilios de la app, carta y agotados, cobrar, abrir y cerrar caja |
+| Administrador | Lo del cajero, más aprobar solicitudes, ver reportes y auditoría |
 | Dueño | Todo, más personal y ajustes |
 
 ## Tecnología
@@ -149,8 +155,9 @@ npx supabase link --project-ref TU_PROYECTO
 npx supabase db push --include-seed
 ```
 
-3. En Supabase, en Authentication, activa la confirmación de correo para los clientes
-   y pon la dirección final de la app como Site URL
+3. En Supabase, en Authentication, activa Allow anonymous sign-ins, que es como entran
+   los clientes con solo nombre y apellido, y pon la dirección final de la app como
+   Site URL
 4. Crea el primer usuario dueño. Después el dueño crea al resto desde la app:
 
 ```bash
@@ -171,11 +178,13 @@ cliente no puede cambiar el valor.
 3. Para el mapa que ve el cliente, opcionalmente crea otra llave con Maps Embed API,
    restringida a la dirección de la app, y ponla en `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY`.
    Sin ella el mapa también sale, con el modo público de Google Maps
-4. En la app del dueño, en Ajustes, escribe la ciudad y la latitud y longitud del
-   restaurante, guarda y activa Cobrar el domicilio por distancia
+4. En la app del dueño, en Ajustes, toca Ubicar con Google. Toma la dirección del
+   restaurante, Transversal 31 Sur # 32D-70, Zona 2, Envigado, y guarda el punto.
+   Revisa el punto con el enlace y activa Cobrar el domicilio por distancia
 
-Si la llave no está o Google no responde, el cliente ve un aviso para llamar. Con el
-cobro por distancia apagado se usa el valor de cada barrio.
+La dirección del cliente se busca cerca del restaurante, así una dirección de
+Medellín, Sabaneta o Itagüí sale en el municipio correcto. Si la llave no está o
+Google no responde, se cobra el valor del barrio para no frenar los pedidos.
 
 ## Publicar
 
@@ -205,7 +214,10 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
 - Lista real de barrios. Los actuales son de ejemplo
 - Revisar la tabla de precios por distancia. Algunos valores de la foto no se leían
   bien: de 1,6 a 1,7 km y de 7,6 a 9,3 km. Se corrigen en Ajustes
-- Llave de Google Maps y ubicación exacta del restaurante
+- Llave de Google Maps. Con ella se toca Ubicar con Google en Ajustes
+- La cuenta del cliente vive en su celular. Si cambia de celular o borra la app empieza
+  una cuenta nueva. Para los descuentos por número de pedidos conviene unirlas por el
+  número de celular
 - Cuenta de Wompi para el pago en línea
 - Si Rappi y DiDi deben registrarse con el precio de la carta o con el precio de cada plataforma
 - Cómo elige el cliente los rollos y bebidas de los combos. Hoy se escribe en la nota

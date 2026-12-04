@@ -31,8 +31,14 @@ function Marco({ children }: { children: ReactNode }) {
 
   const enlaces = [
     { href: "/pos", texto: "Mesas", insignia: 0 },
-    { href: "/pos/domicilios", texto: "Domicilios", insignia: pendientesApp + mensajes, alerta: pendientesApp > 0 },
-    ...(puedeCobrar ? [{ href: "/pos/caja", texto: caja ? "Caja" : "Caja cerrada", insignia: 0, alerta: !caja }] : []),
+    // El mesero solo atiende mesas. Domicilios, carta y caja son de caja
+    ...(puedeCobrar
+      ? [
+          { href: "/pos/domicilios", texto: "Domicilios", insignia: pendientesApp + mensajes, alerta: pendientesApp > 0 },
+          { href: "/pos/carta", texto: "Carta", insignia: 0 },
+          { href: "/pos/caja", texto: caja ? "Caja" : "Caja cerrada", insignia: 0, alerta: !caja },
+        ]
+      : []),
     ...(esAdmin ? [{ href: "/pos/solicitudes", texto: "Aprobar", insignia: solicitudes.length, alerta: solicitudes.length > 0 }] : []),
   ];
 

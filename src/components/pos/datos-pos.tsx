@@ -65,10 +65,10 @@ export function ProveedorDatosPOS({ children }: { children: ReactNode }) {
     for (const x of (msj.data as Pick<Mensaje, "pedido_id">[]) ?? []) nl[x.pedido_id] = (nl[x.pedido_id] ?? 0) + 1;
     setNoLeidos(nl);
 
-    // Sonido cuando entra un pedido nuevo de la app
+    // Sonido cuando entra un pedido nuevo de la app. Solo en caja
     const pendientes = lista.filter((x) => x.estado === "pendiente").map((x) => x.id);
     if (pendientesVistos.current) {
-      if (pendientes.some((id) => !pendientesVistos.current!.has(id))) sonarAlerta();
+      if (puedeCobrar && pendientes.some((id) => !pendientesVistos.current!.has(id))) sonarAlerta();
     }
     pendientesVistos.current = new Set(pendientes);
     setCargado(true);

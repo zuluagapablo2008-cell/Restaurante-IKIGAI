@@ -31,7 +31,7 @@ async function main() {
   ];
   for (const [u, rol, nombre] of personal) await motor.crearUsuario(`${u}@${DOM}`, "123456", { rol, usuario: u }, { nombre });
   await db.exec(
-    "update public.configuracion set direccion = 'Dirección del restaurante por definir', telefono = 'Por definir', ciudad = 'Ciudad de ejemplo', ubicacion_lat = 6.2, ubicacion_lng = -75.57, calculo_distancia = true where id = 1",
+    "update public.configuracion set telefono = 'Por definir', ubicacion_lat = 6.17, ubicacion_lng = -75.58, calculo_distancia = true where id = 1",
   );
 
   async function entrar(u: string) {

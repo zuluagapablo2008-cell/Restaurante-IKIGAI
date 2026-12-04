@@ -50,7 +50,7 @@ export default function SeguimientoPedido() {
   if (!session) {
     return (
       <div className="mx-auto max-w-md px-4 py-8">
-        <AccesoCliente titulo="Entra para ver tu pedido" />
+        <AccesoCliente />
       </div>
     );
   }
