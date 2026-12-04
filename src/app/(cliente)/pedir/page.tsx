@@ -14,12 +14,14 @@ import type { MetodoPago, ZonaDomicilio } from "@/lib/tipos";
 const CLAVE_DATOS = "ikigai-datos-entrega";
 
 export default function Pedir() {
-  const { supabase, session, perfil, cargandoSesion, carrito, totalCarrito, vaciar, config, cambiarCantidad } = useCliente();
+  const { supabase, session, perfil, cargandoSesion, carrito, totalCarrito, vaciar, config, cambiarCantidad, entrega: elegida, elegirEntrega } =
+    useCliente();
   const router = useRouter();
   const [zonas, setZonas] = useState<ZonaDomicilio[]>([]);
-  const [entrega, setEntrega] = useState<"domicilio" | "recoger">("domicilio");
+  const entrega: "domicilio" | "recoger" =
+    config && !config.domicilio_activo && config.recoger_activo ? "recoger" : config && !config.recoger_activo ? "domicilio" : (elegida ?? "domicilio");
+  const setEntrega = elegirEntrega;
   const [zonaId, setZonaId] = useState<number | null>(null);
-  const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
   const [referencia, setReferencia] = useState("");
@@ -49,16 +51,8 @@ export default function Pedir() {
   useEffect(() => {
     if (!perfil) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setNombre((n) => n || perfil.nombre || "");
     setTelefono((t) => t || perfil.telefono || "");
   }, [perfil]);
-
-  useEffect(() => {
-    if (config && !config.domicilio_activo && config.recoger_activo) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setEntrega("recoger");
-    }
-  }, [config]);
 
   if (cargandoSesion || !config) return <Cargando />;
 
@@ -74,6 +68,7 @@ export default function Pedir() {
     );
   }
 
+  const nombreCompleto = `${perfil?.nombre ?? ""} ${perfil?.apellido ?? ""}`.trim();
   const zona = zonas.find((z) => z.id === zonaId);
   const domicilio = entrega === "domicilio" ? zona?.costo ?? 0 : 0;
   const total = totalCarrito + domicilio;
@@ -88,11 +83,12 @@ export default function Pedir() {
   async function pedir() {
     if (!session) return;
     if (entrega === "domicilio" && !zona) return avisar("Elige tu zona de entrega", "error");
+    if (entrega === "domicilio" && direccion.trim().length < 5) return avisar("Escribe la dirección de entrega", "error");
     setEnviando(true);
     const { data, error } = await supabase.rpc("crear_pedido_app", {
       p_items: carrito.map((l) => ({ producto_id: l.producto_id, variante: l.variante, cantidad: l.cantidad, notas: l.notas || null })),
       p_tipo_entrega: entrega,
-      p_nombre: nombre,
+      p_nombre: nombreCompleto,
       p_telefono: telefono,
       p_metodo_pago: metodo,
       p_zona_id: entrega === "domicilio" ? zonaId : null,
@@ -156,7 +152,10 @@ export default function Pedir() {
               <section className="rounded-3xl border border-arena bg-white p-5">
                 <h2 className="mb-3 font-bold">Tus datos</h2>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+                  <div>
+                    <span className="mb-1 block text-sm font-medium text-humo">Pedido a nombre de</span>
+                    <p className="rounded-xl bg-marmol px-3 py-2.5 font-semibold">{nombreCompleto}</p>
+                  </div>
                   <Campo etiqueta="Celular" type="tel" inputMode="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
                 </div>
               </section>

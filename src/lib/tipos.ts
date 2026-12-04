@@ -8,6 +8,7 @@ export type TipoEntrega = "mesa" | "domicilio" | "recoger";
 export interface Perfil {
   id: string;
   nombre: string;
+  apellido: string;
   rol: Rol;
   usuario: string | null;
   telefono: string | null;

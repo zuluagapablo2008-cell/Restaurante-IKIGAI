@@ -15,6 +15,11 @@ con la opción "Agregar a la pantalla de inicio".
 ## Qué hace cada app
 
 **App del cliente**
+- Al entrar pide crear la cuenta con nombre, apellido, celular y correo. El nombre queda
+  fijo en la base de datos y el cliente no lo puede cambiar, para los beneficios por
+  número de pedidos que vendrán después
+- En la portada el cliente elige Domicilio o Recoger en el local. Con domicilio se le
+  pide la dirección al pagar, para recoger no
 - Carta completa de Ikigai 2025 con fotos, rollo entero o medio rollo, notas por plato
 - Promociones con el precio rebajado
 - Domicilio por zona con su costo o recoger en el local

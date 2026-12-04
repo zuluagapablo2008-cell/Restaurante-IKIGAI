@@ -126,20 +126,31 @@ ok(!r.error && r.data === null, "pedido vacío se anula sin aprobación");
 // Cliente de la app
 const email = `cliente${Date.now()}@correo.com`;
 const cliente = createClient(url, anon, { auth: { persistSession: false } });
-const { error: eS } = await cliente.auth.signUp({ email, password: "123456", options: { data: { nombre: "Ana", rol: "dueno" } } });
+const { error: eS } = await cliente.auth.signUp({ email, password: "123456", options: { data: { nombre: "Ana", apellido: "Gómez", rol: "dueno" } } });
 ok(!eS, "cliente se registra");
 const { data: perfil } = await cliente.from("perfiles").select("*").single();
 ok(perfil.rol === "cliente", "aunque intente registrarse como dueño queda como cliente");
+ok(perfil.nombre === "Ana" && perfil.apellido === "Gómez", "el registro guarda nombre y apellido");
+let u = await cliente.from("perfiles").update({ nombre: "Otra" }).eq("id", perfil.id).select();
+ok(!!u.error || !u.data?.length, "el cliente no puede cambiar su nombre");
+u = await cliente.from("perfiles").update({ apellido: "Otro" }).eq("id", perfil.id).select();
+ok(!!u.error || !u.data?.length, "el cliente no puede cambiar su apellido");
+u = await rpc(cliente, "completar_mi_perfil", { p_nombre: "Otra", p_apellido: "Otro" });
+const { data: perfil2 } = await cliente.from("perfiles").select("*").single();
+ok(perfil2.nombre === "Ana" && perfil2.apellido === "Gómez", "completar perfil no reemplaza un nombre ya guardado");
+u = await cliente.from("perfiles").update({ telefono: "3009998877" }).eq("id", perfil.id).select();
+ok(!u.error && u.data?.[0]?.telefono === "3009998877", "el cliente sí puede cambiar su celular");
 const { data: zonas } = await cliente.from("zonas_domicilio").select("*");
 r = await rpc(cliente, "crear_pedido_app", {
   p_items: [{ producto_id: california.id, variante: "entero", cantidad: 1 }],
-  p_tipo_entrega: "domicilio", p_nombre: "Ana", p_telefono: "3001234567", p_metodo_pago: "efectivo",
+  p_tipo_entrega: "domicilio", p_nombre: "Nombre falso", p_telefono: "3001234567", p_metodo_pago: "efectivo",
   p_zona_id: zonas[0].id, p_direccion: "Calle 10 # 20-30", p_paga_con: 50000,
 });
 ok(!r.error, `cliente hace pedido a domicilio ${r.data} ${r.error ?? ""}`);
 const appId = r.data;
 const { data: pa } = await cliente.from("pedidos").select("*").eq("id", appId).single();
 ok(pa.total === 36000 + zonas[0].costo, `total con domicilio ${pa.total}`);
+ok(pa.cliente_nombre === "Ana Gómez", `el pedido sale con el nombre registrado ${pa.cliente_nombre}`);
 const { data: ajenos } = await cliente.from("pedidos").select("id");
 ok(ajenos.length === 1, "el cliente solo ve sus pedidos");
 r = await rpc(cliente, "enviar_a_cocina", { p_pedido_id: appId, p_items: [{ producto_id: california.id, cantidad: 5 }] });

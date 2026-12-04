@@ -39,8 +39,41 @@ function Etiquetas({ p }: { p: Producto }) {
   );
 }
 
+function BotonEntrega({
+  activo,
+  onClick,
+  titulo,
+  texto,
+  icono,
+}: {
+  activo: boolean;
+  onClick: () => void;
+  titulo: string;
+  texto: string;
+  icono: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activo}
+      className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-3 text-left transition active:scale-[0.98] ${
+        activo ? "fondo-dorado border-oro-claro text-white shadow-lg" : "border-white/25 bg-white/10 text-white hover:bg-white/20"
+      }`}
+    >
+      <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icono}
+      </svg>
+      <span className="min-w-0">
+        <span className="block text-sm font-bold leading-tight">{titulo}</span>
+        <span className="block text-xs opacity-80">{activo ? "Elegido" : texto}</span>
+      </span>
+    </button>
+  );
+}
+
 export default function Carta() {
-  const { supabase, agregar, config } = useCliente();
+  const { supabase, agregar, config, perfil, entrega, elegirEntrega } = useCliente();
   const { categorias, productos, promos, cargando } = useCarta(supabase, "app");
   const [activa, setActiva] = useState<number | null>(null);
   const [elegido, setElegido] = useState<Producto | null>(null);
@@ -74,6 +107,13 @@ export default function Carta() {
     const chip = barra.current.querySelector<HTMLElement>(`[data-chip="${activa}"]`);
     chip?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   }, [activa]);
+
+  function elegirYBajar(t: "domicilio" | "recoger") {
+    elegirEntrega(t);
+    avisar(t === "domicilio" ? "Pedido a domicilio. Elige tus platos" : "Pedido para recoger. Elige tus platos", "info");
+    const primera = conProductos[0];
+    if (primera) document.getElementById(`cat-${primera.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   function abrir(p: Producto) {
     if (p.agotado) return;
@@ -112,19 +152,39 @@ export default function Carta() {
         <Rama className="pointer-events-none absolute -right-6 top-4 w-56 text-oro-claro/50 sm:w-72" />
         <div className="mx-auto flex max-w-5xl flex-col items-start px-5 pb-10 pt-20 sm:pb-16 sm:pt-28">
           <p className="text-xs font-bold uppercase tracking-[0.35em] text-oro-claro">Ikigai · Fusion food</p>
+          {perfil?.nombre && <p className="mt-2 text-lg text-white/90">Hola, {perfil.nombre.split(" ")[0]}</p>}
           <h1 className="titulo mt-3 max-w-md text-6xl sm:text-7xl">
             Sushi de autor, <span className="dorado">directo a tu casa</span>
           </h1>
           <p className="mt-3 max-w-md text-white/80">
             Rollos de autor, ramen, wok y más. Pide en minutos y sigue tu pedido en tiempo real.
           </p>
-          <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold">
-            <span className={`rounded-full px-3 py-1.5 ${config?.app_abierta === false ? "bg-alerta" : "bg-ok"}`}>
-              {config?.app_abierta === false ? "Cerrado ahora" : "Recibiendo pedidos"}
-            </span>
-            {config?.domicilio_activo && <span className="rounded-full bg-white/15 px-3 py-1.5">Domicilio</span>}
-            {config?.recoger_activo && <span className="rounded-full bg-white/15 px-3 py-1.5">Recoger en el local</span>}
-          </div>
+          <p className="mt-6 flex items-center gap-2 text-sm font-semibold">
+            <span className={`h-2.5 w-2.5 rounded-full ${config?.app_abierta === false ? "bg-alerta" : "animate-pulse bg-ok"}`} />
+            {config?.app_abierta === false ? "Cerrado ahora" : "Recibiendo pedidos"}
+          </p>
+          {(config?.domicilio_activo || config?.recoger_activo) && (
+            <div className="mt-3 grid w-full max-w-md grid-cols-2 gap-2">
+              {config?.domicilio_activo && (
+                <BotonEntrega
+                  activo={entrega === "domicilio"}
+                  onClick={() => elegirYBajar("domicilio")}
+                  titulo="Domicilio"
+                  texto="Te lo llevamos"
+                  icono={<path d="M3 7h11v8H3zM14 10h4l3 3v2h-7M6.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM17.5 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />}
+                />
+              )}
+              {config?.recoger_activo && (
+                <BotonEntrega
+                  activo={entrega === "recoger"}
+                  onClick={() => elegirYBajar("recoger")}
+                  titulo="Recoger en el local"
+                  texto="Pasas por él"
+                  icono={<path d="M4 9h16l-1 11H5L4 9ZM8 9V7a4 4 0 0 1 8 0v2" />}
+                />
+              )}
+            </div>
+          )}
         </div>
       </section>
 

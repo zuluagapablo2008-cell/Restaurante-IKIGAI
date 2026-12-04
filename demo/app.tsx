@@ -179,7 +179,7 @@ function Demo() {
         <Hoja alCerrar={() => setVerGuia(false)} titulo="Cómo probar la demostración">
           <ol className="space-y-3 text-sm">
             <li>
-              <b>1. Cliente.</b> Elige platos, toca Ver mi pedido y crea una cuenta con cualquier correo. Pide a domicilio con pago en efectivo.
+              <b>1. Cliente.</b> Crea una cuenta con tu nombre, apellido y cualquier correo. Toca Domicilio o Recoger en el local, elige platos y haz el pedido.
             </li>
             <li>
               <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y mira la comanda en la Impresora. Vuelve a Cliente y verás el pedido En preparación.

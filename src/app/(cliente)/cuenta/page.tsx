@@ -9,7 +9,6 @@ import { mensajeError } from "@/lib/supabase";
 
 export default function Cuenta() {
   const { supabase, session, perfil, cargandoSesion, salir } = useCliente();
-  const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [clave, setClave] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -17,7 +16,6 @@ export default function Cuenta() {
   useEffect(() => {
     if (!perfil) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setNombre(perfil.nombre);
     setTelefono(perfil.telefono ?? "");
   }, [perfil]);
 
@@ -33,7 +31,7 @@ export default function Cuenta() {
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     setGuardando(true);
-    const { error } = await supabase.from("perfiles").update({ nombre: nombre.trim(), telefono: telefono.trim() }).eq("id", session!.user.id);
+    const { error } = await supabase.from("perfiles").update({ telefono: telefono.trim() }).eq("id", session!.user.id);
     if (!error && clave) {
       const r = await supabase.auth.updateUser({ password: clave });
       if (r.error) {
@@ -51,8 +49,13 @@ export default function Cuenta() {
     <div className="mx-auto max-w-md px-4 py-6">
       <h1 className="titulo mb-4 text-4xl">Mi cuenta</h1>
       <form onSubmit={guardar} className="space-y-3 rounded-3xl border border-arena bg-white p-5">
-        <p className="text-sm text-humo">{session.user.email}</p>
-        <Campo etiqueta="Nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+        <div>
+          <p className="text-xl font-bold">
+            {perfil?.nombre} {perfil?.apellido}
+          </p>
+          <p className="text-sm text-humo">{session.user.email}</p>
+          <p className="mt-1 text-xs text-humo">Tu nombre quedó registrado en tu cuenta y no se puede cambiar.</p>
+        </div>
         <Campo etiqueta="Celular" type="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
         <Campo etiqueta="Nueva clave" type="password" minLength={6} value={clave} onChange={(e) => setClave(e.target.value)} ayuda="Déjala vacía si no la quieres cambiar" />
         <Boton type="submit" variante="primario" className="w-full" cargando={guardando}>

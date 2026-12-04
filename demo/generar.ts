@@ -144,7 +144,7 @@ async function main() {
   await rpc(pedro, "enviar_a_cocina", { p_pedido_id: rp, p_items: [{ producto_id: P("Dragon roll"), cantidad: 1 }, { producto_id: P("Camarones crispy"), cantidad: 1 }] });
 
   const cli = crearCliente(motor);
-  await cli.auth.signUp({ email: "camila@correo.com", password: "123456", options: { data: { nombre: "Camila Restrepo" } } });
+  await cli.auth.signUp({ email: "camila@correo.com", password: "123456", options: { data: { nombre: "Camila", apellido: "Restrepo" } } });
   const zona = ((await cli.from("zonas_domicilio").select("id").order("orden").limit(1)).data as { id: number }[])[0];
   const ap = await rpc(cli, "crear_pedido_app", {
     p_items: [

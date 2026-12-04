@@ -10,6 +10,7 @@ export function AccesoCliente({ titulo = "Entra para hacer tu pedido" }: { titul
   const { supabase } = useCliente();
   const [modo, setModo] = useState<"registro" | "entrar">("registro");
   const [nombre, setNombre] = useState("");
+  const [apellido, setApellido] = useState("");
   const [telefono, setTelefono] = useState("");
   const [email, setEmail] = useState("");
   const [clave, setClave] = useState("");
@@ -25,7 +26,7 @@ export function AccesoCliente({ titulo = "Entra para hacer tu pedido" }: { titul
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password: clave,
-        options: { data: { nombre: nombre.trim(), telefono: telefono.trim() } },
+        options: { data: { nombre: nombre.trim(), apellido: apellido.trim(), telefono: telefono.trim() } },
       });
       setEnviando(false);
       if (error) return setError(mensajeError(error));
@@ -67,7 +68,11 @@ export function AccesoCliente({ titulo = "Entra para hacer tu pedido" }: { titul
       </div>
       {modo === "registro" && (
         <>
-          <Campo etiqueta="Nombre" autoComplete="name" value={nombre} onChange={(e) => setNombre(e.target.value)} required minLength={2} />
+          <div className="grid grid-cols-2 gap-3">
+            <Campo etiqueta="Nombre" autoComplete="given-name" value={nombre} onChange={(e) => setNombre(e.target.value)} required minLength={2} maxLength={60} />
+            <Campo etiqueta="Apellido" autoComplete="family-name" value={apellido} onChange={(e) => setApellido(e.target.value)} required minLength={2} maxLength={60} />
+          </div>
+          <p className="-mt-1 text-xs text-humo">Tu nombre queda registrado en tu cuenta y no se puede cambiar después.</p>
           <Campo
             etiqueta="Celular"
             type="tel"

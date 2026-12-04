@@ -3,17 +3,29 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Boton, Logo, Modal } from "@/components/ui";
+import { Boton, Cargando, Logo, Modal } from "@/components/ui";
 import { cop } from "@/lib/formato";
+import { Bienvenida, CompletarPerfil } from "./bienvenida";
 import { useCliente } from "./proveedor";
 
 export function MarcoCliente({ children }: { children: ReactNode }) {
-  const { session, unidades, totalCarrito, carrito, cambiarCantidad, config } = useCliente();
+  const { session, perfil, cargandoSesion, unidades, totalCarrito, carrito, cambiarCantidad, config, entrega } = useCliente();
   const ruta = usePathname();
   const router = useRouter();
   const [verCarrito, setVerCarrito] = useState(false);
   const enCheckout = ruta.startsWith("/pedir");
   const enInicio = ruta === "/";
+
+  // Sin cuenta con nombre y apellido no se entra a la app
+  if (cargandoSesion || (session && !perfil)) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-marmol">
+        <Cargando />
+      </div>
+    );
+  }
+  if (!session) return <Bienvenida />;
+  if (perfil && perfil.rol === "cliente" && (!perfil.nombre || !perfil.apellido)) return <CompletarPerfil />;
 
   return (
     <div className="min-h-screen bg-marmol">
@@ -86,6 +98,11 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
             </li>
           ))}
         </ul>
+        {entrega && (
+          <p className="mt-3 rounded-xl bg-marmol px-3 py-2 text-sm">
+            {entrega === "domicilio" ? "Pedido a domicilio. La dirección te la pedimos al final" : "Pedido para recoger en el local"}
+          </p>
+        )}
         <div className="mt-3 flex justify-between border-t border-arena pt-3 text-lg font-bold">
           <span>Subtotal</span>
           <span>{cop(totalCarrito)}</span>

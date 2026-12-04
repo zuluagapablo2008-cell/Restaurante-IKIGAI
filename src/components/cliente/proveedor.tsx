@@ -22,6 +22,9 @@ interface ContextoCliente {
   perfil: Perfil | null;
   cargandoSesion: boolean;
   salir: () => Promise<void>;
+  recargarPerfil: () => Promise<void>;
+  entrega: TipoEntregaApp | null;
+  elegirEntrega: (t: TipoEntregaApp) => void;
   config: Configuracion | null;
   carrito: LineaCarrito[];
   agregar: (l: Omit<LineaCarrito, "clave">) => void;
@@ -31,8 +34,11 @@ interface ContextoCliente {
   unidades: number;
 }
 
+export type TipoEntregaApp = "domicilio" | "recoger";
+
 const Contexto = createContext<ContextoCliente | null>(null);
 const CLAVE = "ikigai-carrito";
+const CLAVE_ENTREGA = "ikigai-entrega";
 
 export function useCliente() {
   const c = useContext(Contexto);
@@ -41,8 +47,9 @@ export function useCliente() {
 }
 
 export function ProveedorCliente({ children }: { children: ReactNode }) {
-  const { supabase, session, perfil, cargando, salir } = useSesion("cliente");
+  const { supabase, session, perfil, cargando, salir, recargarPerfil } = useSesion("cliente");
   const [config, setConfig] = useState<Configuracion | null>(null);
+  const [entrega, setEntrega] = useState<TipoEntregaApp | null>(null);
   const [carrito, setCarrito] = useState<LineaCarrito[]>([]);
   const [listo, setListo] = useState(false);
 
@@ -51,6 +58,8 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
       const g = window.localStorage.getItem(CLAVE);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (g) setCarrito(JSON.parse(g));
+      const e = window.localStorage.getItem(CLAVE_ENTREGA);
+      if (e === "domicilio" || e === "recoger") setEntrega(e);
     } catch {
       // carrito dañado, se ignora
     }
@@ -90,6 +99,11 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
     setCarrito((lista) => (cantidad <= 0 ? lista.filter((x) => x.clave !== clave) : lista.map((x) => (x.clave === clave ? { ...x, cantidad } : x))));
   }, []);
 
+  const elegirEntrega = useCallback((t: TipoEntregaApp) => {
+    setEntrega(t);
+    window.localStorage.setItem(CLAVE_ENTREGA, t);
+  }, []);
+
   const vaciar = useCallback(() => setCarrito([]), []);
 
   const totalCarrito = carrito.reduce((a, l) => a + l.precio * l.cantidad, 0);
@@ -103,6 +117,9 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
         perfil,
         cargandoSesion: cargando,
         salir,
+        recargarPerfil,
+        entrega,
+        elegirEntrega,
         config,
         carrito,
         agregar,
