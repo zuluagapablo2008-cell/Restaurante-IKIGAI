@@ -104,8 +104,11 @@ export function useCarta(supabase: SupabaseClient, canal: "app" | "mesa" = "app"
       qp = qp.eq("activo", true);
     }
     const [c, p, pr] = await Promise.all([qc, qp, supabase.rpc("promociones_vigentes", { p_canal: canal })]);
-    setCategorias((c.data as Categoria[]) ?? []);
-    setProductos((p.data as Producto[]) ?? []);
+    // Las categorías de eventos solo se ven en caja y mientras el evento está activo
+    const cats = ((c.data as Categoria[]) ?? []).filter((x) => !x.evento_id || (canal !== "app" && x.activo));
+    const ids = new Set(cats.map((x) => x.id));
+    setCategorias(cats);
+    setProductos(((p.data as Producto[]) ?? []).filter((x) => ids.has(x.categoria_id)));
     const mapa: Record<number, number> = {};
     for (const fila of (pr.data as { producto_id: number; porcentaje: number }[]) ?? []) {
       mapa[fila.producto_id] = fila.porcentaje;

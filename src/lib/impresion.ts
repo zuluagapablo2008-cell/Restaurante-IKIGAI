@@ -640,3 +640,52 @@ export function htmlLiquidacionPropinas(
     <div class="c" style="font-size:10px">Impreso ${fechaHora(new Date())}</div>
   `);
 }
+
+// ---------------------------------------------------------------------
+// Cierre de un evento: resumen, productos, formas de pago y propinas
+// ---------------------------------------------------------------------
+export interface DatosInformeEvento {
+  evento: { nombre: string; lugar: string | null; desde: string; hasta: string; meta_ventas: number | null };
+  resumen: { ventas: number; pedidos: number; ticket: number; propinas: number; unidades: number; cortesias: number; descuentos: number };
+  productos: { producto: string; variante: string; cantidad: number; ventas: number }[];
+  pagos: { nombre: string; pagos: number; valor: number }[];
+  propinas: { nombre: string; valor: number; ordenes: number }[];
+}
+
+export function htmlInformeEvento(d: DatosInformeEvento, e?: Encabezado) {
+  const r = d.resumen;
+  const fila = (a: string, b: string, neg = false) => `<tr><td${neg ? ' class="b"' : ""}>${a}</td><td class="n${neg ? " b" : ""}">${b}</td></tr>`;
+  return documento(`
+    ${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">INFORME DE EVENTO</div>
+    <div class="c g">${esc(d.evento.nombre)}</div>
+    ${d.evento.lugar ? `<div class="c">${esc(d.evento.lugar)}</div>` : ""}
+    <div class="c">${fechaCorta(d.evento.desde + "T12:00:00")} al ${fechaCorta(d.evento.hasta + "T12:00:00")}</div>
+    <div class="linea"></div>
+    <table>
+      ${fila("Órdenes", String(r.pedidos))}
+      ${fila("Unidades vendidas", String(r.unidades))}
+      ${fila("Ticket promedio", cop(r.ticket))}
+      ${r.descuentos ? fila("Descuentos", cop(r.descuentos)) : ""}
+      ${r.cortesias ? fila("Cortesías", String(r.cortesias)) : ""}
+      ${fila("Propinas", cop(r.propinas))}
+      ${fila("VENTAS", cop(r.ventas), true)}
+      ${d.evento.meta_ventas ? fila("Meta", `${cop(d.evento.meta_ventas)} · ${Math.round((100 * r.ventas) / d.evento.meta_ventas)}%`) : ""}
+    </table>
+    <div class="linea"></div>
+    <div class="b">PRODUCTOS</div>
+    <table>${d.productos.map((p) => fila(`${p.cantidad} ${esc(p.producto)}${p.variante ? ` ${esc(p.variante)}` : ""}`, cop(p.ventas))).join("")}</table>
+    <div class="linea"></div>
+    <div class="b">FORMAS DE PAGO</div>
+    <table>${d.pagos.map((p) => fila(`${esc(p.nombre)} · ${p.pagos}`, cop(p.valor))).join("")}</table>
+    ${
+      d.propinas.length
+        ? `<div class="linea"></div><div class="b">PROPINAS POR PERSONA</div>
+    <table>${d.propinas.map((p) => fila(`${esc(p.nombre)} · ${p.ordenes} órd.`, cop(p.valor))).join("")}</table>`
+        : ""
+    }
+    <div class="linea"></div>
+    <div class="c" style="font-size:10px">Impreso ${fechaHora(new Date())}</div>
+  `);
+}

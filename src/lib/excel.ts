@@ -165,3 +165,38 @@ export async function descargarExcel(
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+// Libro sencillo con una hoja por tabla. Las columnas en dinero llevan formato
+export async function descargarHojas(nombreArchivo: string, hojas: { nombre: string; filas: Fila[]; moneda?: string[] }[]) {
+  const ExcelJS = (await import("exceljs")).default;
+  const libro = new ExcelJS.Workbook();
+  libro.creator = "Ikigai";
+  libro.created = new Date();
+  for (const { nombre, filas, moneda = [] } of hojas) {
+    const h = libro.addWorksheet(nombre.slice(0, 31));
+    if (!filas.length) {
+      h.addRow(["Sin datos"]);
+      continue;
+    }
+    const columnas = Object.keys(filas[0]);
+    h.columns = columnas.map((c) => ({
+      header: c,
+      key: c,
+      width: Math.min(45, Math.max(12, c.length + 2, ...filas.map((f) => String(f[c] ?? "").length + 2))),
+    }));
+    filas.forEach((f) => h.addRow(f));
+    const enc = h.getRow(1);
+    enc.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    enc.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF141414" } };
+    h.views = [{ state: "frozen", ySplit: 1 }];
+    for (const c of moneda) if (columnas.includes(c)) h.getColumn(c).numFmt = '"$"#,##0';
+  }
+  const buffer = await libro.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombreArchivo;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

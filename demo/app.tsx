@@ -44,6 +44,8 @@ import Informes from "../src/app/pos/informes/page";
 import Informe from "../src/app/pos/informes/[tipo]/page";
 import Presencia from "../src/app/pos/presencia/page";
 import Propinas from "../src/app/pos/propinas/page";
+import Eventos from "../src/app/pos/eventos/page";
+import EventoDetalle from "../src/app/pos/eventos/[id]/page";
 import DocumentosDian from "../src/app/pos/dian/page";
 import { procesarPendientes, type FuenteDian } from "../src/lib/dian";
 
@@ -77,6 +79,8 @@ const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
   { patron: "/pos/informes/:tipo", area: "pos", Pagina: Informe },
   { patron: "/pos/presencia", area: "pos", Pagina: Presencia },
   { patron: "/pos/propinas", area: "pos", Pagina: Propinas },
+  { patron: "/pos/eventos", area: "pos", Pagina: Eventos },
+  { patron: "/pos/eventos/:id", area: "pos", Pagina: EventoDetalle },
   { patron: "/pos/dian", area: "pos", Pagina: DocumentosDian },
 ];
 

@@ -83,6 +83,19 @@ async function main() {
   const movs: { id: number; fecha: string }[] = [];
   const turnos: [number, string, string, boolean][] = [];
 
+  // Eventos: Sushi Master fue hace dos semanas, Sushi Fest está activo hoy
+  const dISO = (dd: number) => new Date(Date.now() + dd * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const sm = (await rpc(jefe, "guardar_evento", {
+    p_id: null, p_nombre: "Sushi Master 2026", p_descripcion: "Feria de sushi de Medellín. Stand con el rollo Ikigai Master solo o en combo con bebida",
+    p_lugar: "Plaza Mayor, Medellín", p_desde: dISO(-14), p_hasta: dISO(-12), p_meta: 3000000,
+    p_productos: [
+      { nombre: "Rollo Ikigai Master", precio: 25000, costo: 9500, descripcion: "10 piezas" },
+      { nombre: "Rollo Ikigai Master con Coca-Cola", precio: 29000, costo: 11000 },
+      { nombre: "Rollo Ikigai Master con cerveza", precio: 33000, costo: 12500 },
+    ],
+  })) as number;
+  await rpc(jefe, "cambiar_estado_evento", { p_id: sm, p_estado: "activo" });
+  const prodSM = (await jefe.from("productos").select("id").eq("evento_id", sm).order("orden")).data as { id: number }[];
   await rpc(caja, "abrir_caja", { p_base: 200000 });
   const ajustes: { id: number; ini: string; fin: string }[] = [];
   const DIAS = 30;
@@ -91,6 +104,22 @@ async function main() {
     const fecha = new Date();
     fecha.setDate(fecha.getDate() - d);
     const finde = [0, 5, 6].includes(fecha.getDay());
+    if (d >= 12 && d <= 14) {
+      // Ventas en el stand del evento
+      for (let n = 0; n < entre(14, 22); n++) {
+        const w = azar(meseros);
+        const pid = (await rpc(w, "abrir_pedido", { p_mesa_id: mesas.find((m) => m.tipo === "llevar")!.id, p_cliente_nombre: "Sushi Master" })) as number;
+        const items = [{ producto_id: azar([prodSM[0], prodSM[1], prodSM[1], prodSM[2], prodSM[2]]).id, cantidad: entre(1, 3) }];
+        if (Math.random() < 0.2) items.push({ producto_id: azar(prodSM).id, cantidad: 1 });
+        await rpc(w, "enviar_a_cocina", { p_pedido_id: pid, p_items: items });
+        const ped = (await caja.from("pedidos").select("subtotal").eq("id", pid).single()).data as { subtotal: number };
+        const propina = Math.random() < 0.35 ? Math.round(ped.subtotal * 0.1) : 0;
+        await rpc(caja, "cobrar_pedido", { p_pedido_id: pid, p_propina: propina, p_pagos: [{ metodo: azar(["efectivo", "tarjeta", "nequi", "nequi"]), monto: ped.subtotal + propina }] });
+        const ini = new Date(fecha);
+        ini.setUTCHours(azar([12, 13, 14, 15, 16, 17, 18, 19, 20]) + 5, entre(0, 59), 0, 0);
+        ajustes.push({ id: pid, ini: ini.toISOString(), fin: new Date(ini.getTime() + entre(3, 12) * 60000).toISOString() });
+      }
+    }
     for (let n = 0; n < entre(finde ? 10 : 5, finde ? 18 : 10); n++) {
       const mesero = azar(meseros);
       const t = Math.random();
@@ -168,6 +197,8 @@ async function main() {
   await db.exec("alter table public.auditoria disable trigger auditoria_inmutable");
   await db.exec(`update public.auditoria a set created_at = coalesce(p.cerrado_at, a.created_at) from public.pedidos p where p.id = a.pedido_id`);
   await db.exec("alter table public.auditoria enable trigger auditoria_inmutable");
+  await rpc(jefe, "cambiar_estado_evento", { p_id: sm, p_estado: "cerrado" });
+  await db.query("update public.eventos set activado_at = $2, cerrado_at = $3 where id = $1", [sm, new Date(Date.now() - 14 * 86400000).toISOString(), new Date(Date.now() - 12 * 86400000).toISOString()]);
   // Las propinas de la primera quincena ya se pagaron por nómina
   await rpc(jefe, "liquidar_propinas", {
     p_desde: new Date(Date.now() - 31 * 86400000).toISOString(),
@@ -224,6 +255,35 @@ async function main() {
     }
   }
   await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Gastos varios"), p_valor: 18000, p_descripcion: "Hielo y servilletas" });
+  {
+    const sf = (await rpc(jefe, "guardar_evento", {
+      p_id: null, p_nombre: "Sushi Fest Envigado", p_descripcion: "Festival de sushi en el parque principal. Solo se vende el combo del festival",
+      p_lugar: "Parque de Envigado", p_desde: dISO(0), p_hasta: dISO(2), p_meta: 1500000,
+      p_productos: [
+        { nombre: "Combo Sushi Fest", precio: 28000, costo: 10500, descripcion: "Rollo de 8 piezas" },
+        { nombre: "Combo Sushi Fest con Coca-Cola", precio: 32000, costo: 12000 },
+        { nombre: "Combo Sushi Fest con cerveza", precio: 36000, costo: 13500 },
+      ],
+    })) as number;
+    await rpc(jefe, "cambiar_estado_evento", { p_id: sf, p_estado: "activo" });
+    const pf = (await jefe.from("productos").select("id").eq("evento_id", sf).order("orden")).data as { id: number }[];
+    for (const [w, it] of [[laura, [pf[2].id, 2]], [pedro, [pf[0].id, 1]], [laura, [pf[1].id, 3]]] as const) {
+      const id = await rpc(w, "abrir_pedido", { p_mesa_id: mesas.find((m) => m.tipo === "llevar")!.id, p_cliente_nombre: "Sushi Fest Envigado" });
+      await rpc(w, "enviar_a_cocina", { p_pedido_id: id, p_items: [{ producto_id: it[0], cantidad: it[1] }] });
+      const p = (await caja.from("pedidos").select("subtotal").eq("id", id).single()).data as { subtotal: number };
+      await rpc(caja, "cobrar_pedido", { p_pedido_id: id, p_propina: 0, p_pagos: [{ metodo: "nequi", monto: p.subtotal }] });
+    }
+  }
+  // Persona nueva que agregó caja, esperando aprobación
+  {
+    const nv = await rpc(caja, "guardar_trabajador", { p_id: null, p_nombre: "Valentina Ríos", p_cargo: "Mesero", p_clave: "2468", p_telefono: "3104567890", p_documento: "1036999888" });
+    await rpc(caja, "marcar_asistencia", { p_trabajador_id: nv, p_clave: "2468" });
+  }
+  await rpc(jefe, "guardar_evento", {
+    p_id: null, p_nombre: "Burger y Sushi Week", p_descripcion: "Semana gastronómica con plato especial a precio fijo",
+    p_lugar: "Restaurante", p_desde: dISO(20), p_hasta: dISO(27), p_meta: 0,
+    p_productos: [{ nombre: "Plato Sushi Week", precio: 32000, costo: 12000 }],
+  });
   // Una mesa pagó con el bono de regalo
   {
     const id = await rpc(laura, "abrir_pedido", { p_mesa_id: M("Mesa 5"), p_personas: 2 });

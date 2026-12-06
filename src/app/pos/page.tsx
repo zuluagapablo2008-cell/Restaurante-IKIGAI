@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePersonal } from "@/components/acceso-personal";
 import { avisar } from "@/components/avisos";
 import { useDatosPOS } from "@/components/pos/datos-pos";
@@ -10,7 +10,7 @@ import { Boton, Campo, Cargando, Insignia, Modal } from "@/components/ui";
 import { cop, duracion, minutosDesde, NOMBRE_CANAL } from "@/lib/formato";
 import { useAhora } from "@/lib/hooks";
 import { mensajeError } from "@/lib/supabase";
-import type { Mesa, Pedido } from "@/lib/tipos";
+import type { Evento, Mesa, Pedido } from "@/lib/tipos";
 
 const COLOR_PLATAFORMA: Record<string, string> = {
   rappi: "bg-[#ff441f] text-white",
@@ -19,7 +19,7 @@ const COLOR_PLATAFORMA: Record<string, string> = {
 };
 
 export default function PaginaMesas() {
-  const { supabase, perfil } = usePersonal();
+  const { supabase, perfil, puedeCobrar } = usePersonal();
   const { mesas, pedidos, solicitudes, personal, cargado, recargar } = useDatosPOS();
   const router = useRouter();
   const ahora = useAhora();
@@ -28,6 +28,24 @@ export default function PaginaMesas() {
   const [referencia, setReferencia] = useState("");
   const [cliente, setCliente] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [eventos, setEventos] = useState<Evento[]>([]);
+  useEffect(() => {
+    supabase
+      .from("eventos")
+      .select("*")
+      .eq("estado", "activo")
+      .then(({ data }) => setEventos((data as Evento[]) ?? []));
+  }, [supabase, pedidos.length]);
+
+  // Venta del evento: orden para llevar con el nombre del evento
+  async function venderEvento(e: Evento) {
+    const llevar = mesas.find((m) => m.tipo === "llevar");
+    if (!llevar) return avisar("No existe la mesa Para llevar", "error");
+    const { data, error } = await supabase.rpc("abrir_pedido", { p_mesa_id: llevar.id, p_personas: null, p_referencia: null, p_cliente_nombre: e.nombre });
+    if (error) return avisar(mensajeError(error), "error");
+    await recargar();
+    router.push(`/pos/pedido/${data}`);
+  }
   const [soloMias, setSoloMias] = useState(false);
 
   if (!cargado) return <Cargando />;
@@ -88,6 +106,26 @@ export default function PaginaMesas() {
           </label>
         )}
       </div>
+
+      {eventos.map((e) => (
+        <div key={e.id} className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-tinta p-4 text-white">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-oro">Evento activo</p>
+            <p className="titulo text-2xl">{e.nombre}</p>
+            <p className="text-sm text-white/70">Sus productos salen primero en la carta. Cada venta con ellos cuenta para el evento.</p>
+          </div>
+          <div className="flex gap-2">
+            {puedeCobrar && (
+              <Link href={`/pos/eventos/${e.id}`} className="inline-flex items-center rounded-xl border border-white/30 px-4 py-2.5 text-sm font-semibold hover:bg-white/10">
+                Ver ventas
+              </Link>
+            )}
+            <Boton variante="oro" onClick={() => venderEvento(e)}>
+              Vender en el evento
+            </Boton>
+          </div>
+        </div>
+      ))}
 
       {zonas.map((zona) => (
         <section key={zona} className="mb-6">

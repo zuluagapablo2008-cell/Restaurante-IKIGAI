@@ -1,0 +1,133 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { usePersonal } from "@/components/acceso-personal";
+import { Encabezado, SinPermiso } from "@/components/pos/menu-caja";
+import { ESTADO_EVENTO, fechasEvento, FormularioEvento } from "@/components/pos/evento-form";
+import { Boton, Cargando, Insignia, Tarjeta, Vacio } from "@/components/ui";
+import { cop } from "@/lib/formato";
+import { useTiempoReal } from "@/lib/hooks";
+import type { Evento } from "@/lib/tipos";
+
+type Cifras = { id: number; pedidos: number; unidades: number; ventas: number; propinas: number };
+
+export default function PaginaEventos() {
+  const { supabase, puedeCobrar, esAdmin } = usePersonal();
+  const router = useRouter();
+  const [eventos, setEventos] = useState<Evento[] | null>(null);
+  const [cifras, setCifras] = useState<Record<number, Cifras>>({});
+  const [nuevo, setNuevo] = useState(false);
+
+  const cargar = useCallback(async () => {
+    const [e, c] = await Promise.all([
+      supabase.from("eventos").select("*").order("desde", { ascending: false }),
+      supabase.rpc("informe", { p_tipo: "ventas_evento", p_desde: "2000-01-01T00:00:00Z", p_hasta: "2100-01-01T00:00:00Z", p_filtros: {} }),
+    ]);
+    setEventos((e.data as Evento[]) ?? []);
+    setCifras(Object.fromEntries(((c.data as Cifras[]) ?? []).map((x) => [x.id, x])));
+  }, [supabase]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    cargar();
+  }, [cargar]);
+  useTiempoReal(supabase, ["eventos", "pedidos"], cargar);
+
+  if (!puedeCobrar) return <SinPermiso />;
+  if (!eventos) return <Cargando />;
+
+  const grupos: [string, Evento[]][] = [
+    ["Activos", eventos.filter((e) => e.estado === "activo")],
+    ["En preparación", eventos.filter((e) => e.estado === "preparacion")],
+    ["Cerrados", eventos.filter((e) => e.estado === "cerrado")],
+  ];
+
+  return (
+    <div className="mx-auto max-w-6xl p-3 sm:p-5">
+      <Encabezado
+        titulo="Eventos"
+        texto="Ferias como Sushi Master con sus propios productos. Mientras un evento está activo sus productos salen primero en la carta de caja, y cada venta queda marcada para ver sus informes aparte."
+      >
+        {esAdmin && (
+          <Boton variante="oro" onClick={() => setNuevo(true)}>
+            + Nuevo evento
+          </Boton>
+        )}
+      </Encabezado>
+
+      {eventos.length === 0 ? (
+        <Vacio
+          titulo="Todavía no hay eventos"
+          texto={esAdmin ? "Crea el primero con su nombre, fechas y los productos que se van a vender." : "Administración crea los eventos."}
+        />
+      ) : (
+        grupos.map(([titulo, lista]) =>
+          lista.length ? (
+            <section key={titulo} className="mb-7">
+              <h2 className="mb-2 text-sm font-bold uppercase tracking-widest text-humo">{titulo}</h2>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {lista.map((e) => {
+                  const c = cifras[e.id];
+                  const avance = e.meta_ventas && c ? Math.min(100, Math.round((100 * c.ventas) / e.meta_ventas)) : null;
+                  return (
+                    <Link key={e.id} href={`/pos/eventos/${e.id}`} className="block transition hover:-translate-y-0.5">
+                      <Tarjeta className={`h-full p-4 ${e.estado === "activo" ? "border-2 border-oro" : ""}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="titulo text-2xl leading-none">{e.nombre}</p>
+                          <Insignia color={e.estado === "activo" ? "ok" : e.estado === "cerrado" ? "gris" : "oro"}>{ESTADO_EVENTO[e.estado]}</Insignia>
+                        </div>
+                        <p className="mt-1 text-sm text-humo">
+                          {fechasEvento(e)}
+                          {e.lugar ? ` · ${e.lugar}` : ""}
+                        </p>
+                        {e.descripcion && <p className="mt-2 line-clamp-2 text-sm">{e.descripcion}</p>}
+                        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                          <div className="rounded-xl bg-marmol p-2">
+                            <p className="text-[0.7rem] text-humo">Ventas</p>
+                            <p className="font-bold">{cop(c?.ventas ?? 0)}</p>
+                          </div>
+                          <div className="rounded-xl bg-marmol p-2">
+                            <p className="text-[0.7rem] text-humo">Órdenes</p>
+                            <p className="font-bold">{c?.pedidos ?? 0}</p>
+                          </div>
+                          <div className="rounded-xl bg-marmol p-2">
+                            <p className="text-[0.7rem] text-humo">Unidades</p>
+                            <p className="font-bold">{c?.unidades ?? 0}</p>
+                          </div>
+                        </div>
+                        {avance !== null && (
+                          <div className="mt-3">
+                            <div className="h-2 overflow-hidden rounded-full bg-arena">
+                              <div className="h-full rounded-full bg-oro" style={{ width: `${avance}%` }} />
+                            </div>
+                            <p className="mt-1 text-xs text-humo">
+                              {avance}% de la meta de {cop(e.meta_ventas)}
+                            </p>
+                          </div>
+                        )}
+                      </Tarjeta>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null,
+        )
+      )}
+
+      {nuevo && (
+        <FormularioEvento
+          evento={null}
+          productos={[]}
+          alCerrar={() => setNuevo(false)}
+          alGuardar={(id) => {
+            setNuevo(false);
+            router.push(`/pos/eventos/${id}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}

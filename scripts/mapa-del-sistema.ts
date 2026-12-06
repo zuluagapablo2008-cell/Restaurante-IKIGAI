@@ -4,7 +4,7 @@
 // Uso: npm run mapa
 import ExcelJS from "exceljs";
 import fs from "node:fs";
-import { INFORMES } from "../src/lib/informes";
+import { ESENCIALES, INFORMES } from "../src/lib/informes";
 import { RESOLUCIONES, SECCIONES } from "../src/lib/parametros";
 import { TABLAS } from "../src/lib/tablas";
 
@@ -56,6 +56,7 @@ const HOJAS: [string, string][] = [
   ["Parámetros", "Ajustes del negocio por sección"],
   ["Informes", "Los informes con su grupo y quién los puede ver"],
   ["Propinas", "Cómo se reparte la propina entre los presentes y cómo se paga"],
+  ["Eventos", "Ferias como Sushi Master con productos propios e informes aparte"],
   ["DIAN", "Cómo sale una factura electrónica y qué falta para activarla"],
   ["Controles", "Controles contra robo y errores"],
   ["Preguntas al dueño", "Lo que falta definir para dejar el sistema exacto"],
@@ -98,12 +99,13 @@ hoja(
     ["POS", "Domicilios", "/pos/domicilios", "Caja y admin", "Aceptar pedidos de la app, marcar listo y en camino"],
     ["POS", "Transacciones", "/pos/transacciones", "Caja y admin", "Menú de caja. Con la caja cerrada solo se puede hacer la apertura"],
     ["POS", "Caja", "/pos/caja", "Caja y admin", "Apertura y cierre con conteo de billetes, cierre ciego e historial"],
-    ["POS", "Informes", "/pos/informes", "Caja y admin", "Informes con fechas, filtros, gráfica, impresión y Excel conectado"],
+    ["POS", "Informes", "/pos/informes", "Caja y admin", "Los informes principales al frente y los demás en Más informes. Fechas, filtros, gráfica, impresión y Excel"],
+    ["POS", "Eventos", "/pos/eventos", "Caja y admin", "Ferias con sus productos. Crear, activar y cerrar es de administración. Informes de cada evento"],
     ["POS", "Documentos DIAN", "/pos/dian", "Caja y admin", "Cola de facturación electrónica, estados, CUFE y reintentos"],
     ["POS", "Carta", "/pos/carta", "Caja y admin", "Agotados y precios del día"],
     ["POS", "Tablas", "/pos/tablas", "Caja y admin", "Terceros, formas de pago, impuestos, conceptos de caja y demás catálogos"],
     ["POS", "Parámetros", "/pos/parametros", "Admin", "Resoluciones, facturación, órdenes, domicilios, documentos y DIAN"],
-    ["POS", "Presencia", "/pos/presencia", "Todos", "Entrada y salida con clave. Define quién recibe propina. Cada quien ve sus propinas del día"],
+    ["POS", "Presencia", "/pos/presencia", "Todos", "Entrada y salida con clave. Caja agrega personas nuevas que administración aprueba. Propina de hoy por persona, registro por día y salida olvidada"],
     ["POS", "Propinas del equipo", "/pos/propinas", "Caja y admin", "Cuánto le toca a cada persona por orden, lo pagado y lo pendiente. Liquidar, imprimir y anular liquidaciones"],
     ["POS", "Aprobar", "/pos/solicitudes", "Admin", "Anulaciones, descuentos y devoluciones pendientes"],
     ["Dueño", "Inicio", "/dueno", "Dueño", "Ventas en vivo, caja abierta y alertas"],
@@ -194,8 +196,10 @@ hoja(
   "Informes",
   "Informes",
   "Todos tienen rango de fechas, filtros, totales, impresión y Excel con cancelaciones, venta acumulada y formas de pago",
-  [["Grupo", 12], ["Informe", 32], ["Qué muestra", 60], ["Solo admin", 10], ["Columnas", 60]],
-  INFORMES.map((i) => [i.grupo, i.titulo, i.texto, !!i.soloAdmin, i.columnas.map((c) => c.etiqueta).join(", ")]),
+  [["Grupo", 12], ["Informe", 32], ["Qué muestra", 60], ["Principal", 10], ["Solo admin", 10], ["Columnas", 60]],
+  [...INFORMES]
+    .sort((a, b) => Number(ESENCIALES.has(b.clave)) - Number(ESENCIALES.has(a.clave)))
+    .map((i) => [i.grupo, i.titulo, i.texto, ESENCIALES.has(i.clave), !!i.soloAdmin, i.columnas.map((c) => c.etiqueta).join(", ")]),
 );
 
 hoja(
@@ -216,7 +220,24 @@ hoja(
     ["Liquidar", "Admin elige el periodo y la forma de pago. Si es de la caja, crea un egreso por persona. Si es por nómina, no mueve la caja. Una orden ya liquidada no se vuelve a pagar"],
     ["Anular liquidación", "Solo admin y con motivo, mientras la caja de esos egresos siga abierta"],
     ["Cada trabajador", "En Presencia ve sus propinas de hoy. Se le puede imprimir su detalle orden por orden"],
+    ["Personas nuevas", "Caja las agrega con nombre, cargo, celular, cédula y clave. Marcan desde el primer día, pero reciben propina solo cuando administración las aprueba. Al aprobar reciben lo pendiente de sus turnos"],
     ["Informes", "Reparto de propinas, Detalle de propinas, Propinas por persona, Propinas por día y Liquidaciones de propinas"],
+  ],
+);
+
+hoja(
+  "Eventos",
+  "Eventos",
+  "Para ferias como Sushi Master donde se venden pocos productos propios",
+  [["Paso", 6], ["Qué pasa", 30], ["Detalle", 90]],
+  [
+    [1, "Crear", "Administración crea el evento con nombre, en qué consiste, lugar, fechas, meta de ventas y sus productos con precio y costo. Hay un atajo para solo, con Coca-Cola y con cerveza"],
+    [2, "En preparación", "Los productos existen pero no salen en caja"],
+    [3, "Activar", "Los productos salen primero en la carta de caja y en Mesas aparece el aviso con Vender en el evento. No salen en la app de domicilios"],
+    [4, "Vender", "Toda orden con un producto del evento queda marcada con él, sea para llevar, mesa o plataforma. Las propinas se reparten igual que siempre, según presencia"],
+    [5, "Informes", "Cada evento tiene resumen, avance de la meta, por producto, por día, por hora, formas de pago, vendedores, propinas y órdenes, con impresión y Excel"],
+    [6, "Informes generales", "Las ventas del evento también suman en los informes de siempre y en Ventas por evento"],
+    [7, "Cerrar", "No deja cerrar con órdenes sin cobrar. Los productos se esconden y el informe queda guardado. Se puede reabrir"],
   ],
 );
 
@@ -252,6 +273,8 @@ hoja(
     ["Cortesías con aprobación", "El producto queda en $0 solo cuando admin aprueba. Todas salen en el informe de cortesías con su valor"],
     ["Unir y separar cuentas", "Quedan en la auditoría y en el informe de cambios de cuenta. Una cuenta unida queda cerrada con la referencia a la otra"],
     ["Liquidación de propinas", "No se borra. Una orden ya pagada no se paga dos veces. Anular pide motivo y solo admin"],
+    ["Personas por aprobar", "Caja no puede meter a alguien a la propina. La persona nueva entra sin propina hasta que administración la aprueba"],
+    ["Eventos", "Solo administración crea, edita, activa y cierra. Un producto quitado no se borra para no perder sus ventas"],
     ["Documentos con consecutivo", "Cada ingreso y egreso tiene número. No se borra, se anula con motivo y solo admin"],
     ["Devoluciones con aprobación", "Admin aprueba antes de devolver dinero"],
     ["Bonos con código único", "Solo se anula un bono que no se ha usado"],
@@ -276,6 +299,8 @@ const preguntas: Fila[] = [
   ["Propinas", "¿Cada cuánto se liquidan las propinas? ¿Se pagan en efectivo de la caja o con la nómina?"],
   ["Propinas", "¿Puede el cajero liquidar propinas o solo administración?"],
   ["Ventas", "¿Hay un tope de cortesías por día o por mesero?"],
+  ["Eventos", "En los eventos, ¿la caja es la misma del restaurante o llevan una caja aparte con su propia base?"],
+  ["Eventos", "¿Quienes van al evento comparten la propina con los que se quedan en el restaurante, o cada grupo aparte?"],
   ["Facturación", "NIT, razón social y régimen para el encabezado de precuenta y recibo"],
   ["Equipo", "¿Los meseros pueden abrir mesa antes de la apertura de caja?"],
   ["Caja", "¿Hay más de una caja abierta al mismo tiempo?"],

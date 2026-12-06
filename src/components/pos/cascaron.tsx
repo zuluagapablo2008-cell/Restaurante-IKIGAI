@@ -37,6 +37,7 @@ function Marco({ children }: { children: ReactNode }) {
           { href: "/pos/domicilios", texto: "Domicilios", insignia: pendientesApp + mensajes, alerta: pendientesApp > 0 },
           { href: "/pos/transacciones", texto: caja ? "Transacciones" : "Caja cerrada", insignia: 0, alerta: !caja, extra: ["/pos/caja"] },
           { href: "/pos/informes", texto: "Informes", insignia: 0 },
+          { href: "/pos/eventos", texto: "Eventos", insignia: 0 },
           { href: "/pos/carta", texto: "Carta", insignia: 0 },
           { href: "/pos/tablas", texto: "Tablas", insignia: 0 },
         ]

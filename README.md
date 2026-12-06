@@ -80,10 +80,18 @@ con la opción "Agregar a la pantalla de inicio".
   propia del restaurante, general o fiscal
 - Parámetros: resoluciones de facturación, datos del negocio, órdenes, domicilios,
   documentos de caja y facturación electrónica
-- 49 informes por fechas, por número de arqueo o por rango de facturas, filtros, totales, gráfica e impresión. El Excel
+- 50 informes por fechas, por número de arqueo o por rango de facturas. Los 23 principales
+  salen al frente y los demás quedan en Más informes, filtros, totales, gráfica e impresión. El Excel
   de cada uno trae índice, resumen con fórmulas, cancelaciones, venta acumulada y
   formas de pago conectadas
-- Presencia: entrada y salida con clave. Cada quien ve sus propinas del día
+- Presencia: entrada y salida con clave. Caja agrega personas nuevas, que marcan desde
+  el primer día pero reciben propina solo cuando administración las aprueba. Muestra
+  quién está adentro y afuera, la propina de hoy de cada uno, el registro de cualquier
+  día y un aviso cuando alguien parece haber olvidado marcar la salida
+- Eventos: para ferias como Sushi Master. Administración crea el evento con sus productos,
+  lo activa y sus productos salen primero en la carta de caja. Toda venta con ellos queda
+  marcada y el evento tiene sus propios informes con impresión y Excel. También suman en
+  los informes generales y en Ventas por evento
 - Propinas del equipo: cada propina se reparte solo entre quienes estuvieron presentes
   durante la orden, según el peso de cada uno. Se puede cambiar a solo los del cobro o
   proporcional a los minutos. Muestra por persona y por orden cuánto le tocó a cada

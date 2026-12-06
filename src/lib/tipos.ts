@@ -47,6 +47,7 @@ export interface TarifaDomicilio {
 
 export interface Categoria {
   id: number;
+  evento_id?: number | null;
   nombre: string;
   descripcion: string | null;
   imagen_url: string | null;
@@ -57,6 +58,9 @@ export interface Categoria {
 
 export interface Producto {
   id: number;
+  evento_id?: number | null;
+  en_evento?: boolean;
+  costo?: number | null;
   categoria_id: number;
   nombre: string;
   descripcion: string | null;
@@ -145,6 +149,7 @@ export interface Pedido {
   cuenta_padre?: number | null;
   unido_a?: number | null;
   propina_liquidacion_id?: number | null;
+  evento_id?: number | null;
   tercero_id?: number | null;
   factura_prefijo?: string | null;
   factura_numero?: number | null;
@@ -385,6 +390,11 @@ export interface CotizacionVenta {
 
 export interface Trabajador {
   id: number;
+  aprobado?: boolean;
+  telefono?: string | null;
+  documento?: string | null;
+  creado_por?: string | null;
+  created_at?: string;
   nombre: string;
   cargo: string;
   perfil_id: string | null;
@@ -404,3 +414,19 @@ export interface Asistencia {
 }
 
 export type Parametros = Record<string, Record<string, unknown>>;
+
+export interface Evento {
+  id: number;
+  nombre: string;
+  descripcion: string | null;
+  lugar: string | null;
+  desde: string;
+  hasta: string;
+  estado: "preparacion" | "activo" | "cerrado";
+  meta_ventas: number | null;
+  categoria_id: number | null;
+  creado_por: string | null;
+  created_at: string;
+  activado_at: string | null;
+  cerrado_at: string | null;
+}

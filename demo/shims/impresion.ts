@@ -13,10 +13,12 @@ export {
   htmlInformeDiario,
   htmlPropinasPersona,
   htmlLiquidacionPropinas,
+  htmlInformeEvento,
   encabezadoDe,
   type Encabezado,
   type DatosImpresion,
   type PartePropina,
+  type DatosInformeEvento,
 } from "../../src/lib/impresion";
 
 export interface Ticket {
