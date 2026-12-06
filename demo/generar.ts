@@ -3,6 +3,7 @@
 // del sistema. Guarda la base lista en demo/dist/datos.tar.gz
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
+import { procesarPendientes, type FuenteDian } from "../src/lib/dian";
 import { crearCliente, Motor, PARSERS } from "./motor";
 
 const DOM = "staff.ikigai.app";
@@ -55,6 +56,33 @@ async function main() {
   const P = (n: string) => productos.find((p) => p.nombre === n)!.id;
   const M = (n: string) => mesas.find((m) => m.nombre === n)!.id;
 
+  // Tablas de ejemplo: resolución, costos, cocina y un cliente con crédito
+  const res = await jefe.from("resoluciones").insert({
+    tipo: "pos_electronico", numero: "18764000000000", fecha: "2026-01-15", prefijo: "POS", desde: 7000, hasta: 20000, siguiente: 7000,
+    vigente_desde: "2026-01-15", vigente_hasta: "2028-01-15", activa: true, notas: "Resolución de ejemplo, cambiar por la real",
+  });
+  if (res.error) throw new Error(res.error.message);
+  // Facturación electrónica simulada e impuesto al consumo, para ver la cola DIAN
+  await db.exec(`update public.parametros set valores = valores || '{"activa": true, "proveedor": "simulado"}' where seccion = 'facturacion_electronica';
+    update public.parametros set valores = valores || jsonb_build_object('impuesto_id', (select id from public.impuestos where tipo = 'INC' limit 1))
+    where seccion = 'facturacion'`);
+  await db.exec("update public.productos set costo = round(precio * (0.28 + (id % 9) * 0.02) / 100) * 100 where precio > 0");
+  const cocinero = await rpc(jefe, "guardar_trabajador", { p_id: null, p_nombre: "Sofía", p_cargo: "Cocina", p_clave: "1234" });
+  const auxiliar = await rpc(jefe, "guardar_trabajador", { p_id: null, p_nombre: "Mateo", p_cargo: "Auxiliar de cocina", p_clave: "5678", p_peso: 0.5 });
+  const trab = (await jefe.from("trabajadores").select("id, nombre")).data as { id: number; nombre: string }[];
+  const T = (n: string) => trab.find((t) => t.nombre === n)!.id;
+  await jefe.from("terceros").insert([
+    { tipo_persona: "juridica", tipo_documento: "31", documento: "901234567", dv: "8", nombre: "Oficina Vecina SAS", clases: ["Cliente"], cupo_credito: 2000000, responsabilidad_fiscal: "O-13" },
+    { tipo_documento: "13", documento: "1037000111", nombre: "Juan Domiciliario", clases: ["Domiciliario"], telefono: "3000000000" },
+    { tipo_persona: "juridica", tipo_documento: "31", documento: "900555444", dv: "1", nombre: "Pescados del Pacífico", clases: ["Proveedor"] },
+  ]);
+  const terceros = (await jefe.from("terceros").select("id, nombre")).data as { id: number; nombre: string }[];
+  const TER = (n: string) => terceros.find((t) => t.nombre === n)!.id;
+  const conceptos = (await jefe.from("conceptos_caja").select("id, nombre, sistema")).data as { id: number; nombre: string; sistema: string | null }[];
+  const C = (n: string) => conceptos.find((c) => c.sistema === n || c.nombre === n)!.id;
+  const movs: { id: number; fecha: string }[] = [];
+  const turnos: [number, string, string, boolean][] = [];
+
   await rpc(caja, "abrir_caja", { p_base: 200000 });
   const ajustes: { id: number; ini: string; fin: string }[] = [];
   const DIAS = 30;
@@ -99,7 +127,31 @@ async function main() {
       const fin = new Date(ini.getTime() + entre(25, 95) * 60000);
       ajustes.push({ id: pid, ini: ini.toISOString(), fin: fin.toISOString() });
     }
+    // Turnos del día en hora de Colombia: 11 am a 11 pm
+    const dia = (h: number, m = 0) => { const x = new Date(fecha); x.setUTCHours(h + 5, m, 0, 0); return x.toISOString(); };
+    for (const n of ["Laura", "Pedro", "Sofía", "Mateo", "Caja"]) {
+      if ((n === "Pedro" && fecha.getDay() === 2) || (n === "Mateo" && !finde)) continue;
+      turnos.push([T(n), dia(11, entre(0, 20)), dia(23, entre(0, 30)), false]);
+    }
+    // Egresos del día: domiciliario y a veces insumos
+    const g = await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Compra de insumos"), p_valor: entre(4, 12) * 5000, p_tercero_id: TER("Pescados del Pacífico"), p_descripcion: "Insumos del día" }) as { id: number };
+    movs.push({ id: g.id, fecha: dia(10, 30) });
+    if (finde) {
+      const pd = ajustes[ajustes.length - 1].id;
+      const e = await rpc(caja, "registrar_movimiento", { p_concepto_id: C("pago_domicilio"), p_valor: 6000, p_pedido_id: pd, p_tercero_id: TER("Juan Domiciliario") }) as { id: number };
+      movs.push({ id: e.id, fecha: dia(21) });
+    }
+    if (d % 7 === 3) {
+      const id = await rpc(meseros[0], "abrir_pedido", { p_mesa_id: M("Mesa 3"), p_personas: 4 });
+      await rpc(meseros[0], "enviar_a_cocina", { p_pedido_id: id, p_items: [{ producto_id: P("Combo Ikigai"), cantidad: 2 }] });
+      const pc = (await caja.from("pedidos").select("subtotal").eq("id", id).single()).data as { subtotal: number };
+      await rpc(caja, "cobrar_pedido", { p_pedido_id: id, p_propina: 0, p_pagos: [{ metodo: "credito", monto: pc.subtotal }], p_tercero_id: TER("Oficina Vecina SAS") });
+      ajustes.push({ id, ini: dia(13), fin: dia(14) });
+    }
   }
+  const ab = await rpc(caja, "registrar_movimiento", { p_concepto_id: C("abono_credito"), p_valor: 400000, p_forma_pago: "transferencia", p_tercero_id: TER("Oficina Vecina SAS"), p_descripcion: "Abono a la cuenta del mes" }) as { id: number };
+  movs.push({ id: ab.id, fecha: new Date(Date.now() - 5 * 86400000).toISOString() });
+  const bono = await rpc(caja, "emitir_bono", { p_tipo: "bono", p_valor: 100000, p_forma_pago: "tarjeta", p_beneficiario: "Valentina Gómez", p_notas: "Regalo de cumpleaños" }) as { id: number; codigo: string };
 
   for (const a of ajustes) {
     await db.query("update public.pedidos set created_at = $2, cerrado_at = $3 where id = $1", [a.id, a.ini, a.fin]);
@@ -107,6 +159,11 @@ async function main() {
     await db.query("update public.pagos set created_at = $2 where pedido_id = $1", [a.id, a.fin]);
     await db.query("update public.comandas set created_at = $2, impresa_at = $2 where pedido_id = $1", [a.id, a.ini]);
     await db.query("update public.solicitudes set created_at = $2, resuelto_at = $3 where pedido_id = $1", [a.id, a.ini, a.fin]);
+  }
+  for (const m of movs) await db.query("update public.movimientos_caja set created_at = $2 where id = $1", [m.id, m.fecha]);
+  await db.query("update public.bonos set created_at = now() - interval '12 days' where id = $1", [bono.id]);
+  for (const [t, e, sal, auto] of turnos) {
+    await db.query("insert into public.asistencias (trabajador_id, entrada_at, salida_at, salida_automatica) values ($1, $2, $3, $4)", [t, e, sal, auto]);
   }
   await db.exec("alter table public.auditoria disable trigger auditoria_inmutable");
   await db.exec(`update public.auditoria a set created_at = coalesce(p.cerrado_at, a.created_at) from public.pedidos p where p.id = a.pedido_id`);
@@ -117,6 +174,14 @@ async function main() {
 
   // Movimiento de hoy
   await rpc(caja, "abrir_caja", { p_base: 200000 });
+  // Cada quien marca desde su sesión. Cocina marca con su clave en el computador de caja
+  for (const [n, c] of [["Laura", meseros[0]], ["Pedro", meseros[1]], ["Caja", caja]] as const) {
+    const r = (await rpc(c, "marcar_asistencia", { p_trabajador_id: T(n) })) as { error?: string };
+    if (r.error) throw new Error(`presencia ${n}: ${r.error}`);
+  }
+  const rc = (await rpc(caja, "marcar_asistencia", { p_trabajador_id: cocinero, p_clave: "1234" })) as { error?: string };
+  if (rc.error) throw new Error(rc.error);
+  void auxiliar;
   const [laura, pedro] = meseros;
   for (const [m, its, w] of [
     ["Mesa 2", ["Combo Ikigai", "Margaritas 2x1"], laura],
@@ -141,6 +206,17 @@ async function main() {
       const it = (await laura.from("pedido_items").select("id").eq("pedido_id", id).order("id", { ascending: false }).limit(1)).data as { id: number }[];
       await rpc(laura, "solicitar_anulacion_item", { p_item_id: it[0].id, p_motivo: "El cliente cambió de opinión" });
     }
+  }
+  await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Gastos varios"), p_valor: 18000, p_descripcion: "Hielo y servilletas" });
+  // Una mesa pagó con el bono de regalo
+  {
+    const id = await rpc(laura, "abrir_pedido", { p_mesa_id: M("Mesa 5"), p_personas: 2 });
+    await rpc(laura, "enviar_a_cocina", { p_pedido_id: id, p_items: [{ producto_id: P("Tokyo roll"), cantidad: 1 }, { producto_id: P("Kibou roll"), cantidad: 1 }] });
+    const p = (await caja.from("pedidos").select("subtotal").eq("id", id).single()).data as { subtotal: number };
+    const usa = Math.min(100000, p.subtotal);
+    const pagos: Record<string, unknown>[] = [{ metodo: "bono", monto: usa, referencia: bono.codigo }];
+    if (p.subtotal > usa) pagos.push({ metodo: "efectivo", monto: p.subtotal - usa });
+    await rpc(caja, "cobrar_pedido", { p_pedido_id: id, p_propina: 0, p_pagos: pagos });
   }
   const rp = await rpc(pedro, "abrir_pedido", { p_mesa_id: mesas.find((m) => m.tipo === "rappi")!.id, p_referencia: "4581", p_cliente_nombre: "Andrés" });
   await rpc(pedro, "enviar_a_cocina", { p_pedido_id: rp, p_items: [{ producto_id: P("Dragon roll"), cantidad: 1 }, { producto_id: P("Camarones crispy"), cantidad: 1 }] });
@@ -173,6 +249,23 @@ async function main() {
   });
   const u = (await cli.auth.getUser()).data.user!;
   await cli.from("mensajes").insert({ pedido_id: ap, de_cliente: true, texto: "Hola, ¿más o menos cuánto se demora?", autor_id: u.id });
+  // Los documentos electrónicos pasan por el proveedor simulado. Los dos
+  // últimos quedan pendientes para probar el botón de envío
+  const acceso = {
+    tomar: async (n: number) => (await db.query<{ id: number }>("select public._tomar_pendientes_dian($1) as id", [n])).rows.map((r) => Number(r.id)),
+    datos: async (id: number) => (await db.query<{ d: FuenteDian }>("select public._documento_dian($1) as d", [id])).rows[0].d,
+    registrar: async (id: number, r: { estado: string; cufe: string | null; qr: string | null; mensaje: string; respuesta: unknown }) => {
+      await db.query("select public._registrar_envio_dian($1, $2, $3, $4, $5, $6)", [id, r.estado, r.cufe, r.qr, r.mensaje, JSON.stringify(r.respuesta ?? null)]);
+    },
+  };
+  // La fecha de cada documento es la de la venta
+  await db.exec(`update public.documentos_electronicos d set created_at = coalesce(p.cerrado_at, p.created_at), updated_at = coalesce(p.cerrado_at, p.created_at)
+    from public.pedidos p where p.id = d.pedido_id and d.tipo <> 'nota_credito'`);
+  let enviados = 0;
+  for (let r = await procesarPendientes(acceso, {}, 100); r.procesados; r = await procesarPendientes(acceso, {}, 100)) enviados += r.procesados;
+  if (!enviados) throw new Error("No se generaron documentos electrónicos");
+  await db.exec(`update public.documentos_electronicos set estado = 'pendiente', cufe = null, qr = null, mensaje = null, respuesta = null, intentos = 0
+    where id in (select id from public.documentos_electronicos order by id desc limit 2)`);
   // Todas las comandas viejas ya salieron impresas
   await db.exec("update public.comandas set impresa_at = created_at");
 

@@ -20,11 +20,13 @@ export function CartaPOS({
   categorias,
   productos,
   promos,
+  preparaciones = [],
   alAgregar,
 }: {
   categorias: Categoria[];
   productos: Producto[];
   promos: Record<number, number>;
+  preparaciones?: string[];
   alAgregar: (l: Omit<LineaBorrador, "clave">) => void;
 }) {
   const [categoria, setCategoria] = useState<number | null>(null);
@@ -136,6 +138,23 @@ export function CartaPOS({
               onChange={(e) => setNotas(e.target.value)}
               className="w-full rounded-xl border border-arena px-3 py-2.5"
             />
+            {preparaciones.length > 0 && (
+              <div className="-mt-2 flex flex-wrap gap-1.5">
+                {preparaciones.map((n) => {
+                  const partes = notas.split(",").map((x) => x.trim()).filter(Boolean);
+                  const puesta = partes.includes(n);
+                  return (
+                    <button
+                      key={n}
+                      onClick={() => setNotas((puesta ? partes.filter((x) => x !== n) : [...partes, n]).join(", "))}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${puesta ? "bg-tinta text-white" : "bg-marmol hover:bg-arena"}`}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className={`grid gap-2 ${elegir.precio_medio ? "grid-cols-2" : ""}`}>
               <Boton
                 variante="primario"

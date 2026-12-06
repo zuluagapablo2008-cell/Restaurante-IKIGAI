@@ -58,6 +58,30 @@ con la opción "Agregar a la pantalla de inicio".
 - Apertura y cierre de caja con conteo por billetes, propinas por mesero y diferencia
 - Precuenta y comprobante impresos
 
+**Caja: transacciones, tablas, parámetros e informes**
+- Transacciones: 18 cuadros. Con la caja cerrada solo se ve en negro la apertura y
+  lo demás queda en gris. Al abrir se invierte y al cerrar vuelve todo a gris
+- Ingresos y egresos con consecutivo, concepto, tercero y orden. El pago al
+  domiciliario sale ligado a su domicilio y la entrega de propinas muestra el reparto
+- Devoluciones con aprobación, reembolso en efectivo, otro medio o vale
+- Cotizaciones que se vuelven pedidos comerciales con anticipo, bonos y vales con
+  código, créditos de consumo con cartera y abonos, traslados a caja fuerte o banco
+- Cierre ciego con conteo por billetes y valor declarado por forma de pago, e
+  informe diario fiscal
+- Tablas principales: terceros, formas de pago, denominaciones, impuestos,
+  conceptos de caja, listas de precios y demás catálogos. Cada una dice si es
+  propia del restaurante, general o fiscal
+- Parámetros: resoluciones de facturación, datos del negocio, órdenes, domicilios,
+  documentos de caja y facturación electrónica
+- 40 informes con rango de fechas, filtros, totales, gráfica e impresión. El Excel
+  de cada uno trae índice, resumen con fórmulas, cancelaciones, venta acumulada y
+  formas de pago conectadas
+- Presencia: entrada y salida con clave. La propina de cada cobro se reparte entre
+  quienes estén adentro, según el peso de cada uno
+- Documentos DIAN: cola de facturación electrónica con estado, CUFE y reintentos
+- El mapa completo de cómo se conecta todo está en `docs/mapa-del-sistema.xlsx`.
+  Se regenera con `npm run mapa`
+
 **App del dueño**
 - Tablero de hoy en vivo: ventas, mesas ocupadas, caja, lo más vendido y alertas
 - Reportes por rango de fechas: ventas por día, hora y día de la semana, canales,
@@ -141,6 +165,12 @@ Para comprobar todas las reglas del negocio:
 npm run probar
 ```
 
+Para probar la caja, la presencia, los 40 informes y la DIAN simulada sin servidor:
+
+```bash
+npm run probar:caja
+```
+
 ## Conectar el proyecto de Supabase de Ikigai
 
 1. Crea el proyecto en Supabase y copia `.env.example` como `.env.local` con la URL,
@@ -191,6 +221,23 @@ Google no responde, se cobra el valor del barrio para no frenar los pedidos.
 Se puede publicar en Vercel. Hay que poner las variables de `.env.example`.
 Las llaves de servicio y de Google nunca llevan `NEXT_PUBLIC`.
 
+## Facturación electrónica
+
+El sistema no firma XML ni habla directo con la DIAN. Lo hace un proveedor
+tecnológico autorizado. Al cobrar, la venta toma el número de la resolución y, si
+la facturación electrónica está activa en Parámetros, queda en cola. El servidor
+la envía por `/api/dian/enviar` con los productos, la base, el impuesto, la
+propina aparte, los pagos con su código DIAN y el comprador. El proveedor
+devuelve el CUFE y el QR.
+
+- Sin proveedor funciona en modo simulado: calcula un CUFE de prueba con la
+  fórmula oficial, dice qué datos faltan y no envía nada
+- Para el proveedor real se ponen `DIAN_PROVEEDOR_URL`, `DIAN_PROVEEDOR_TOKEN` y
+  `DIAN_CLAVE_TECNICA` en el servidor y se elige "Proveedor con API" en Parámetros.
+  Si los campos del proveedor son otros, solo se ajusta `enviarDocumento` en
+  `src/lib/dian.ts`
+- Con `CRON_SECRET` un cron puede llamar la misma ruta para reenviar pendientes
+
 ## Impresora térmica de comandas
 
 La impresora va por cable al computador de caja.
@@ -222,7 +269,9 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
 - Si Rappi y DiDi deben registrarse con el precio de la carta o con el precio de cada plataforma
 - Cómo elige el cliente los rollos y bebidas de los combos. Hoy se escribe en la nota
 - Seguridad de la app del dueño: verificación en dos pasos y alertas al celular
-- Facturación electrónica ante la DIAN, que no está incluida en la propuesta
+- Facturación electrónica: NIT, razón social, responsabilidad fiscal, resolución real
+  y proveedor tecnológico. La conexión ya está lista
+- Las demás preguntas están en la hoja Preguntas al dueño de `docs/mapa-del-sistema.xlsx`
 
 ## Demostración sin servidor
 

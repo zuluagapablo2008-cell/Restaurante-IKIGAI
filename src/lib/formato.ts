@@ -65,6 +65,10 @@ export const NOMBRE_METODO: Record<MetodoPago, string> = {
   wompi: "Wompi en línea",
   rappi: "Rappi",
   didi: "DiDi",
+  qr: "Código QR",
+  credito: "Crédito",
+  bono: "Bono o vale",
+  retencion: "Retención",
 };
 
 export const NOMBRE_ROL: Record<Rol, string> = {
@@ -107,4 +111,16 @@ export function fechaISO(fecha: Date) {
 
 export function desdeFechaISO(iso: string) {
   return new Date(`${iso}T00:00:00-05:00`);
+}
+
+export function fechaLarga(fecha: string | Date | null | undefined) {
+  if (!fecha) return "";
+  return new Date(fecha).toLocaleString("es-CO", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: ZONA_HORARIA,
+  });
 }

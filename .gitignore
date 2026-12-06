@@ -43,4 +43,5 @@ next-env.d.ts
 
 # demostración
 /demo/dist
-/demo/.generar.mjs
+/demo/.*.mjs
+/scripts/.*.mjs

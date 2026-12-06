@@ -16,7 +16,7 @@ export const PARSERS = {
 };
 
 // Funciones que solo leen: no avisan cambios en tiempo real
-const SOLO_LECTURA = new Set(["promociones_vigentes", "reporte", "en_vivo", "mi_rol", "es_staff", "es_admin", "es_dueno", "puede_cobrar"]);
+const SOLO_LECTURA = new Set(["promociones_vigentes", "reporte", "en_vivo", "mi_rol", "es_staff", "es_admin", "es_dueno", "puede_cobrar", "informe", "reparto_propinas", "saldo_credito", "parametro", "precio_en_canal"]);
 const DEVUELVEN_TABLA = new Set(["promociones_vigentes"]);
 
 export class Motor {
@@ -83,6 +83,7 @@ class Consulta implements PromiseLike<Respuesta> {
   private contar = false;
   private soloConteo = false;
   private valores: Fila | Fila[] | null = null;
+  private devolver = false;
 
   constructor(
     private motor: Motor,
@@ -97,6 +98,7 @@ class Consulta implements PromiseLike<Respuesta> {
 
   select(columnas = "*", opciones?: { count?: string; head?: boolean }) {
     this.columnas = columnas;
+    this.devolver = true;
     if (opciones?.count) this.contar = true;
     if (opciones?.head) this.soloConteo = true;
     return this;
@@ -178,22 +180,33 @@ class Consulta implements PromiseLike<Respuesta> {
     return this.filtros.length ? ` where ${this.filtros.join(" and ")}` : "";
   }
 
+  private devuelto(filas: Fila[]): Respuesta {
+    if (!this.devolver) return { data: null, error: null };
+    if (this.modo === "uno") return filas.length === 1 ? { data: filas[0], error: null } : { data: null, error: { message: "No se encontró el registro" } };
+    if (this.modo === "quizas") return { data: filas[0] ?? null, error: null };
+    return { data: filas, error: null };
+  }
+
   private async correr(): Promise<Respuesta> {
     const t = `public.${q(this.tabla)}`;
     try {
       if (this.op === "insert") {
         const filas = Array.isArray(this.valores) ? this.valores : [this.valores!];
-        const cols = Object.keys(filas[0]);
-        const vals = filas.map((f) => `(${cols.map((c) => this.p(f[c])).join(", ")})`).join(", ");
-        await this.motor.comoUsuario(this.uid(), (tx) => tx.query(`insert into ${t} (${cols.map(q).join(", ")}) values ${vals}`, this.params));
+        const cols = [...new Set(filas.flatMap((f) => Object.keys(f)))];
+        const vals = filas.map((f) => `(${cols.map((c) => (c in f ? this.p(f[c]) : "default")).join(", ")})`).join(", ");
+        const r = await this.motor.comoUsuario(this.uid(), (tx) =>
+          tx.query<Fila>(`insert into ${t} (${cols.map(q).join(", ")}) values ${vals}${this.devolver ? " returning *" : ""}`, this.params),
+        );
         this.motor.avisarCambio();
-        return { data: null, error: null };
+        return this.devuelto(r.rows);
       }
       if (this.op === "update") {
         const sets = Object.entries(this.valores as Fila).map(([c, v]) => `${q(c)} = ${this.p(v)}`);
-        await this.motor.comoUsuario(this.uid(), (tx) => tx.query(`update ${t} set ${sets.join(", ")}${this.donde()}`, this.params));
+        const r = await this.motor.comoUsuario(this.uid(), (tx) =>
+          tx.query<Fila>(`update ${t} set ${sets.join(", ")}${this.donde()}${this.devolver ? " returning *" : ""}`, this.params),
+        );
         this.motor.avisarCambio();
-        return { data: null, error: null };
+        return this.devuelto(r.rows);
       }
       if (this.op === "delete") {
         await this.motor.comoUsuario(this.uid(), (tx) => tx.query(`delete from ${t}${this.donde()}`, this.params));

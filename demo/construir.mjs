@@ -15,6 +15,7 @@ const reemplazos = {
   [path.join(src, "lib", "supabase")]: path.join(shims, "supabase.ts"),
   [path.join(src, "lib", "impresion")]: path.join(shims, "impresion.ts"),
   [path.join(src, "lib", "excel")]: path.join(shims, "excel.ts"),
+  [path.join(src, "lib", "excel-informes")]: path.join(shims, "excel.ts"),
 };
 const extensiones = ["", ".ts", ".tsx", ".js", "/index.ts", "/index.tsx"];
 const existe = (b) => extensiones.map((e) => b + e).find((f) => fs.existsSync(f) && fs.statSync(f).isFile());

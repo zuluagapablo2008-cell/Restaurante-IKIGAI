@@ -2,7 +2,7 @@ export type Rol = "cliente" | "mesero" | "cajero" | "admin" | "dueno";
 export type Canal = "mesa" | "app" | "rappi" | "didi" | "llevar";
 export type EstadoPedido = "pendiente" | "abierto" | "listo" | "en_camino" | "cerrado" | "anulado" | "rechazado";
 export type EstadoItem = "activo" | "anulacion_pendiente" | "anulado";
-export type MetodoPago = "efectivo" | "tarjeta" | "transferencia" | "nequi" | "wompi" | "rappi" | "didi";
+export type MetodoPago = "efectivo" | "tarjeta" | "transferencia" | "nequi" | "wompi" | "rappi" | "didi" | "qr" | "credito" | "bono" | "retencion";
 export type TipoEntrega = "mesa" | "domicilio" | "recoger";
 
 export interface Perfil {
@@ -142,6 +142,10 @@ export interface Pedido {
   despachado_at: string | null;
   cerrado_at: string | null;
   anulado_at: string | null;
+  tercero_id?: number | null;
+  factura_prefijo?: string | null;
+  factura_numero?: number | null;
+  devuelto?: number;
 }
 
 export interface PedidoItem {
@@ -218,6 +222,9 @@ export interface Caja {
   diferencia: number | null;
   resumen: ResumenCaja | null;
   notas: string | null;
+  conteo_apertura?: Record<string, number> | null;
+  conteo_cierre?: Record<string, number> | null;
+  declarado?: Record<string, number> | null;
 }
 
 export interface ResumenCaja {
@@ -232,6 +239,15 @@ export interface ResumenCaja {
   items_anulados: number;
   valor_anulado: number;
   pedidos_abiertos: number;
+  factura_desde?: string | null;
+  factura_hasta?: string | null;
+  facturas?: number;
+  ingresos?: number;
+  egresos?: number;
+  ingresos_efectivo?: number;
+  egresos_efectivo?: number;
+  devoluciones?: number;
+  movimientos?: { tipo: string; numero: number; concepto: string; valor: number; tercero: string | null; pedido_id: number | null; forma_pago?: string }[];
 }
 
 export interface Mensaje {
@@ -254,3 +270,128 @@ export interface Auditoria {
   detalle: Record<string, unknown>;
   created_at: string;
 }
+
+// ---------------------------------------------------------------------
+// Caja: tablas, documentos, bonos, presencia
+// ---------------------------------------------------------------------
+export interface FormaPago {
+  codigo: MetodoPago;
+  nombre: string;
+  activo: boolean;
+  orden: number;
+  afecta_efectivo: boolean;
+  pide_referencia: boolean;
+  codigo_dian: string;
+  canales: string[] | null;
+}
+
+export interface Tercero {
+  id: number;
+  tipo_persona: "natural" | "juridica";
+  tipo_documento: string;
+  documento: string;
+  dv: string | null;
+  nombre: string;
+  telefono: string | null;
+  correo: string | null;
+  direccion: string | null;
+  clases: string[];
+  cupo_credito: number;
+  activo: boolean;
+}
+
+export interface ConceptoCaja {
+  id: number;
+  nombre: string;
+  tipo: "ingreso" | "egreso";
+  pide_pedido: boolean;
+  pide_tercero: boolean;
+  es_gasto: boolean;
+  sistema: string | null;
+  orden: number;
+  activo: boolean;
+}
+
+export interface MovimientoCaja {
+  id: number;
+  caja_id: number;
+  tipo: "ingreso" | "egreso";
+  numero: number;
+  concepto_id: number;
+  tercero_id: number | null;
+  pedido_id: number | null;
+  banco_id: number | null;
+  forma_pago: string;
+  valor: number;
+  descripcion: string | null;
+  anulado: boolean;
+  motivo_anulacion: string | null;
+  creado_por: string | null;
+  created_at: string;
+}
+
+export interface Bono {
+  id: number;
+  codigo: string;
+  tipo: "bono" | "vale";
+  tercero_id: number | null;
+  beneficiario: string | null;
+  valor_inicial: number;
+  saldo: number;
+  vence: string | null;
+  estado: "activo" | "agotado" | "anulado";
+  notas: string | null;
+  created_at: string;
+}
+
+export interface Devolucion {
+  id: number;
+  pedido_id: number;
+  items: { item_id: number; nombre: string; cantidad: number; valor: number }[];
+  valor: number;
+  motivo: string;
+  forma_reembolso: string;
+  estado: "pendiente" | "aprobada" | "rechazada";
+  solicitado_por: string;
+  created_at: string;
+  resuelto_por: string | null;
+  nota: string | null;
+}
+
+export interface CotizacionVenta {
+  id: number;
+  tercero_id: number | null;
+  cliente_nombre: string;
+  cliente_telefono: string | null;
+  items: { producto_id: number; nombre?: string; variante?: string | null; cantidad: number; precio?: number }[];
+  subtotal: number;
+  validez_dias: number;
+  notas: string | null;
+  estado: "cotizacion" | "pedido" | "entregado" | "anulado";
+  fecha_entrega: string | null;
+  anticipo: number;
+  pedido_id: number | null;
+  created_at: string;
+}
+
+export interface Trabajador {
+  id: number;
+  nombre: string;
+  cargo: string;
+  perfil_id: string | null;
+  participa_propinas: boolean;
+  peso: number;
+  activo: boolean;
+}
+
+export interface Asistencia {
+  id: number;
+  trabajador_id: number;
+  entrada_at: string;
+  salida_at: string | null;
+  salida_automatica: boolean;
+  corregida: boolean;
+  notas: string | null;
+}
+
+export type Parametros = Record<string, Record<string, unknown>>;

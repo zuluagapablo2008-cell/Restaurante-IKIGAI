@@ -3,11 +3,21 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { avisar } from "@/components/avisos";
+import { useDatosPOS } from "@/components/pos/datos-pos";
+import { SelectorTercero } from "@/components/pos/menu-caja";
 import { Boton, Modal } from "@/components/ui";
 import { cop, NOMBRE_METODO } from "@/lib/formato";
 import { htmlRecibo, imprimirHTML } from "@/lib/impresion";
+import { dispararEnvioDian } from "@/lib/dian-cliente";
 import { mensajeError } from "@/lib/supabase";
-import type { MetodoPago, Pedido, PedidoItem } from "@/lib/tipos";
+import type { Bono, MetodoPago, Pedido, PedidoItem, Tercero } from "@/lib/tipos";
+
+interface ResultadoCobro {
+  factura_prefijo: string | null;
+  factura_numero: number | null;
+  tipo_documento: string | null;
+  presentes_propina: number;
+}
 
 interface FilaPago {
   metodo: MetodoPago;
@@ -15,7 +25,7 @@ interface FilaPago {
   referencia: string;
 }
 
-const METODOS_SALON: MetodoPago[] = ["efectivo", "tarjeta", "transferencia", "nequi"];
+const METODOS_SALON: MetodoPago[] = ["efectivo", "tarjeta", "qr", "transferencia", "nequi", "bono", "credito"];
 
 function metodoInicial(p: Pedido): MetodoPago {
   if (p.canal === "rappi") return "rappi";
@@ -50,7 +60,11 @@ export function ModalCobrar({
   const [pagos, setPagos] = useState<FilaPago[]>([]);
   const [recibido, setRecibido] = useState<number | "">("");
   const [enviando, setEnviando] = useState(false);
-  const [cobrado, setCobrado] = useState<{ pedido: Pedido; pagos: FilaPago[] } | null>(null);
+  const [cobrado, setCobrado] = useState<{ pedido: Pedido; pagos: FilaPago[]; resultado: ResultadoCobro | null } | null>(null);
+  const [tercero, setTercero] = useState<Tercero | null>(null);
+  const [verTercero, setVerTercero] = useState(false);
+  const [bonos, setBonos] = useState<Record<string, Bono | null>>({});
+  const { formasPago, parametros } = useDatosPOS();
 
   const metodo0 = metodoInicial(pedido);
   const canal = pedido.canal;
@@ -65,6 +79,8 @@ export function ModalCobrar({
     setPropinaOtra(0);
     setRecibido("");
     setCobrado(null);
+    setTercero(null);
+    setVerTercero(false);
     const t = base + (modo === "sugerida" ? sugerida : 0);
     setPagos([{ metodo: metodo0, monto: t, referencia: "" }]);
   }, [abierto, canal, metodo0, base, sugerida]);
@@ -80,12 +96,36 @@ export function ModalCobrar({
   const efectivo = pagos.filter((p) => p.metodo === "efectivo").reduce((a, p) => a + (Number(p.monto) || 0), 0);
   const cambio = typeof recibido === "number" && recibido > efectivo ? recibido - efectivo : 0;
   const metodos = useMemo<MetodoPago[]>(() => {
-    const lista = [...METODOS_SALON];
-    if (pedido.canal === "rappi") lista.unshift("rappi");
-    if (pedido.canal === "didi") lista.unshift("didi");
-    if (pedido.canal === "app") lista.push("wompi");
-    return lista;
-  }, [pedido.canal]);
+    // Formas de pago activas en la tabla. Las de plataforma solo en su canal
+    const activas = formasPago.filter((f) => f.activo);
+    if (!activas.length) {
+      const lista = [...METODOS_SALON];
+      if (pedido.canal === "rappi") lista.unshift("rappi");
+      if (pedido.canal === "didi") lista.unshift("didi");
+      if (pedido.canal === "app") lista.push("wompi");
+      return lista;
+    }
+    return activas.filter((f) => !f.canales?.length || f.canales.includes(pedido.canal)).map((f) => f.codigo);
+  }, [pedido.canal, formasPago]);
+  const nombreMetodo = (m: MetodoPago) => formasPago.find((f) => f.codigo === m)?.nombre ?? NOMBRE_METODO[m];
+  const pideReferencia = (m: MetodoPago) => m === "bono" || m === "retencion" || !!formasPago.find((f) => f.codigo === m)?.pide_referencia;
+  const usaCredito = pagos.some((p) => p.metodo === "credito" && p.monto > 0);
+  const fe = parametros.facturacion_electronica ?? {};
+  const topePOS = Number(fe.tope_pos_uvt ?? 5) * Number(fe.valor_uvt ?? 52374);
+  const superaTope = !!fe.activa && total > topePOS;
+  const faltaReferencia = pagos.some((p) => p.monto > 0 && (p.metodo === "bono" || p.metodo === "retencion") && !p.referencia.trim());
+  const bonoMalo = pagos.some((p) => {
+    if (p.metodo !== "bono" || !p.referencia.trim()) return false;
+    const b = bonos[p.referencia.trim().toUpperCase()];
+    return b === null || (b && (b.estado !== "activo" || b.saldo < p.monto));
+  });
+
+  async function revisarBono(codigo: string) {
+    const c = codigo.trim().toUpperCase();
+    if (c.length < 4 || c in bonos) return;
+    const { data } = await supabase.from("bonos").select("*").eq("codigo", c).maybeSingle();
+    setBonos((b) => ({ ...b, [c]: (data as Bono) ?? null }));
+  }
 
   function cambiarPago(i: number, cambios: Partial<FilaPago>) {
     setPagos((lista) => lista.map((p, j) => (j === i ? { ...p, ...cambios } : p)));
@@ -98,15 +138,22 @@ export function ModalCobrar({
     }
     setEnviando(true);
     const filas = pagos.filter((p) => p.monto > 0);
-    const { error } = await supabase.rpc("cobrar_pedido", {
+    const { data, error } = await supabase.rpc("cobrar_pedido", {
       p_pedido_id: pedido.id,
       p_propina: propina,
-      p_pagos: filas.map((p) => ({ metodo: p.metodo, monto: p.monto, referencia: p.referencia || null })),
+      p_pagos: filas.map((p) => ({ metodo: p.metodo, monto: p.monto, referencia: p.referencia.trim().toUpperCase() || null })),
+      p_tercero_id: tercero?.id ?? null,
     });
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
-    avisar(`Pedido ${pedido.id} cobrado`);
-    setCobrado({ pedido: { ...pedido, propina, total }, pagos: filas });
+    const r = (data as ResultadoCobro) ?? null;
+    if (fe.activa && r?.factura_numero) void dispararEnvioDian(supabase);
+    avisar(r?.factura_numero ? `Factura ${r.factura_prefijo ?? ""}${r.factura_numero} registrada` : `Pedido ${pedido.id} cobrado`);
+    setCobrado({
+      pedido: { ...pedido, propina, total, factura_prefijo: r?.factura_prefijo ?? null, factura_numero: r?.factura_numero ?? null },
+      pagos: filas,
+      resultado: r,
+    });
   }
 
   if (cobrado) {
@@ -115,6 +162,17 @@ export function ModalCobrar({
         <div className="text-center">
           <p className="text-sm text-humo">Total cobrado</p>
           <p className="text-4xl font-bold">{cop(cobrado.pedido.total)}</p>
+          {cobrado.resultado?.factura_numero && (
+            <p className="mt-1 text-sm font-semibold">
+              Factura {cobrado.resultado.factura_prefijo}
+              {cobrado.resultado.factura_numero}
+            </p>
+          )}
+          {cobrado.pedido.propina > 0 && (
+            <p className="mt-1 text-xs text-humo">
+              La propina se reparte entre {cobrado.resultado?.presentes_propina ?? 0} personas marcadas en presencia
+            </p>
+          )}
           {cambio > 0 && (
             <p className="mt-3 rounded-2xl bg-oro/15 py-3 text-xl font-bold text-oro-oscuro">Cambio {cop(cambio)}</p>
           )}
@@ -190,7 +248,7 @@ export function ModalCobrar({
               >
                 {metodos.map((m) => (
                   <option key={m} value={m}>
-                    {NOMBRE_METODO[m]}
+                    {nombreMetodo(m)}
                   </option>
                 ))}
               </select>
@@ -201,6 +259,15 @@ export function ModalCobrar({
                 value={p.monto || ""}
                 onChange={(e) => cambiarPago(i, { monto: Number(e.target.value) || 0 })}
               />
+              {pideReferencia(p.metodo) && (
+                <input
+                  className="w-28 min-w-0 rounded-xl border border-arena px-3 py-2.5 font-mono uppercase"
+                  placeholder={p.metodo === "bono" ? "Código" : "Referencia"}
+                  value={p.referencia}
+                  onChange={(e) => cambiarPago(i, { referencia: e.target.value })}
+                  onBlur={(e) => p.metodo === "bono" && revisarBono(e.target.value)}
+                />
+              )}
               {pagos.length > 1 && (
                 <button
                   className="rounded-xl px-3 text-xl text-humo hover:bg-black/5"
@@ -221,9 +288,40 @@ export function ModalCobrar({
         >
           + Dividir en otro método
         </button>
+        {pagos.map((p, i) => {
+          if (p.metodo !== "bono" || !p.referencia.trim()) return null;
+          const b = bonos[p.referencia.trim().toUpperCase()];
+          if (b === undefined) return null;
+          return (
+            <p key={i} className={`mt-2 text-sm font-semibold ${!b || b.estado !== "activo" || b.saldo < p.monto ? "text-peligro" : "text-ok"}`}>
+              {!b ? "Ese código no existe" : b.estado !== "activo" ? `El ${b.tipo} está ${b.estado}` : `Saldo del ${b.tipo} ${cop(b.saldo)}`}
+            </p>
+          );
+        })}
         {falta !== 0 && (
           <p className="mt-2 text-sm font-semibold text-peligro">
             {falta > 0 ? `Faltan ${cop(falta)}` : `Sobran ${cop(-falta)}`} para cuadrar el total
+          </p>
+        )}
+      </div>
+
+      <div className="mt-4">
+        {usaCredito || verTercero || superaTope ? (
+          <SelectorTercero
+            supabase={supabase}
+            valor={tercero}
+            alCambiar={setTercero}
+            etiqueta={usaCredito ? "Cliente del crédito" : "Factura a nombre de"}
+            soloCredito={usaCredito}
+          />
+        ) : (
+          <button className="text-sm font-semibold text-oro-oscuro" onClick={() => setVerTercero(true)}>
+            + Factura a nombre de un cliente
+          </button>
+        )}
+        {superaTope && !tercero && (
+          <p className="mt-2 rounded-xl bg-alerta/10 p-2 text-xs text-alerta">
+            La venta supera {cop(topePOS)}. Pide nombre y documento del cliente para la factura electrónica.
           </p>
         )}
       </div>
@@ -254,7 +352,10 @@ export function ModalCobrar({
         </div>
       )}
 
-      <Boton variante="ok" tamano="lg" className="mt-5 w-full" disabled={falta !== 0} cargando={enviando} onClick={cobrar}>
+      <Boton variante="ok" tamano="lg" className="mt-5 w-full" disabled={falta !== 0 || faltaReferencia || bonoMalo || (usaCredito && !tercero)}
+        cargando={enviando}
+        onClick={cobrar}
+      >
         Confirmar cobro de {cop(total)}
       </Boton>
     </Modal>

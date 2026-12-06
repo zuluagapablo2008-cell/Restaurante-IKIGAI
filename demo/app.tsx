@@ -34,6 +34,17 @@ import PaginaAuditoria from "../src/app/dueno/auditoria/page";
 import CartaCaja from "../src/app/pos/carta/page";
 import Personal from "../src/app/dueno/personal/page";
 import Ajustes from "../src/app/dueno/ajustes/page";
+import Transacciones from "../src/app/pos/transacciones/page";
+import AccionCaja from "../src/app/pos/transacciones/[accion]/page";
+import Tablas from "../src/app/pos/tablas/page";
+import Tabla from "../src/app/pos/tablas/[tabla]/page";
+import Parametros from "../src/app/pos/parametros/page";
+import SeccionParametros from "../src/app/pos/parametros/[seccion]/page";
+import Informes from "../src/app/pos/informes/page";
+import Informe from "../src/app/pos/informes/[tipo]/page";
+import Presencia from "../src/app/pos/presencia/page";
+import DocumentosDian from "../src/app/pos/dian/page";
+import { procesarPendientes, type FuenteDian } from "../src/lib/dian";
 
 type AreaApp = "cliente" | "pos" | "dueno";
 const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
@@ -55,6 +66,16 @@ const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
   { patron: "/pos/carta", area: "pos", Pagina: CartaCaja },
   { patron: "/dueno/personal", area: "dueno", Pagina: Personal },
   { patron: "/dueno/ajustes", area: "dueno", Pagina: Ajustes },
+  { patron: "/pos/transacciones", area: "pos", Pagina: Transacciones },
+  { patron: "/pos/transacciones/:accion", area: "pos", Pagina: AccionCaja },
+  { patron: "/pos/tablas", area: "pos", Pagina: Tablas },
+  { patron: "/pos/tablas/:tabla", area: "pos", Pagina: Tabla },
+  { patron: "/pos/parametros", area: "pos", Pagina: Parametros },
+  { patron: "/pos/parametros/:seccion", area: "pos", Pagina: SeccionParametros },
+  { patron: "/pos/informes", area: "pos", Pagina: Informes },
+  { patron: "/pos/informes/:tipo", area: "pos", Pagina: Informe },
+  { patron: "/pos/presencia", area: "pos", Pagina: Presencia },
+  { patron: "/pos/dian", area: "pos", Pagina: DocumentosDian },
 ];
 
 function buscarRuta(ruta: string) {
@@ -77,6 +98,16 @@ const VISTAS = [
 ] as const;
 type Vista = (typeof VISTAS)[number]["id"];
 
+// Las páginas leen ?cierre=1 o ?desde= de la dirección, como en la app real
+function ponerConsulta(ruta: string) {
+  try {
+    const q = ruta.split("?")[1];
+    window.history.replaceState(window.history.state, "", window.location.pathname + (q ? `?${q}` : ""));
+  } catch {
+    // el marco puede no permitirlo
+  }
+}
+
 function Demo() {
   const [ruta, setRuta] = useState("/");
   const [vista, setVista] = useState<Vista>("cliente");
@@ -98,13 +129,18 @@ function Demo() {
   }, []);
 
   const ir = useCallback((nueva: string, reemplazar = false) => {
+    ponerConsulta(nueva);
     setRuta((actual) => {
       if (!reemplazar) historial.current.push(actual);
       return nueva;
     });
     lienzo.current?.scrollTo(0, 0);
   }, []);
-  const atras = useCallback(() => setRuta(historial.current.pop() ?? "/"), []);
+  const atras = useCallback(() => {
+    const anterior = historial.current.pop() ?? "/";
+    ponerConsulta(anterior);
+    setRuta(anterior);
+  }, []);
 
   useEffect(
     () =>
@@ -185,6 +221,9 @@ function Demo() {
             </li>
             <li>
               <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y sale la comanda en la Impresora. Luego toca Marcar listo: se abre la factura para revisarla, corregirla e imprimirla sin cerrar el pedido. En Carta marca un plato agotado y míralo en la app del cliente.
+            </li>
+            <li>
+              <b>Caja, lo nuevo.</b> Transacciones muestra en negro lo que se puede usar y en gris lo que espera la apertura de caja. Prueba Ingresos y egresos ligado a una orden, Devoluciones, Bonos y Créditos. Informes trae 40 informes con fechas, filtros y gráfica. En Presencia cada quien marca entrada y salida para el reparto de propinas, la clave de Sofía es 1234. Documentos DIAN muestra la facturación electrónica simulada. Admin ve Tablas y Parámetros.
             </li>
             <li>
               <b>3. Mesero.</b> Solo ve las mesas. Abre una mesa libre, agrega platos y envíalos a cocina. Prueba Anular: queda esperando aprobación.
@@ -294,10 +333,36 @@ function prepararNavegador(motor: Motor) {
     const url = typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url;
     const esCotizar = url.endsWith("/api/domicilio/cotizar");
     const esUbicar = url.endsWith("/api/domicilio/ubicar-restaurante");
-    if (!url.endsWith("/api/personal") && !esCotizar && !esUbicar) return fetchOriginal(entrada, init);
+    const esDian = url.endsWith("/api/dian/enviar");
+    if (!url.endsWith("/api/personal") && !esCotizar && !esUbicar && !esDian) return fetchOriginal(entrada, init);
     const responder = (cuerpo: object, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado, headers: { "Content-Type": "application/json" } });
     if (esUbicar) return responder({ error: "En la demostración no hay conexión con Google. En la app real este botón ubica el restaurante" }, 400);
     const token = new Headers(init?.headers).get("Authorization")?.replace("Bearer demo-", "") ?? "";
+
+    // Envío a la DIAN con el proveedor simulado, la misma lógica del servidor
+    if (esDian) {
+      const quien = await motor.db.query<{ rol: string }>("select rol from public.perfiles where id::text = $1 and activo", [token]);
+      if (!["cajero", "admin", "dueno"].includes(quien.rows[0]?.rol ?? "")) return responder({ error: "No autorizado" }, 401);
+      const resumen = await procesarPendientes(
+        {
+          tomar: async (n) => (await motor.db.query<{ id: number }>("select public._tomar_pendientes_dian($1) as id", [n])).rows.map((r) => Number(r.id)),
+          datos: async (id) => (await motor.db.query<{ d: FuenteDian }>("select public._documento_dian($1) as d", [id])).rows[0].d,
+          registrar: async (id, r) => {
+            await motor.db.query("select public._registrar_envio_dian($1, $2, $3, $4, $5, $6)", [
+              id,
+              r.estado,
+              r.cufe,
+              r.qr,
+              r.mensaje,
+              JSON.stringify(r.respuesta ?? null),
+            ]);
+          },
+        },
+        {},
+      );
+      motor.avisarCambio();
+      return responder(resumen);
+    }
 
     // Cotización del domicilio. En la app real Google mide la ruta; aquí la
     // distancia sale de la dirección escrita para que siempre dé lo mismo

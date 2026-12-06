@@ -21,7 +21,7 @@ export function CascaronPOS({ children }: { children: ReactNode }) {
 
 function Marco({ children }: { children: ReactNode }) {
   const { supabase, perfil, salir, puedeCobrar, esAdmin } = usePersonal();
-  const { pedidos, solicitudes, caja, noLeidos } = useDatosPOS();
+  const { pedidos, solicitudes, caja, noLeidos, devolucionesPendientes } = useDatosPOS();
   const ruta = usePathname();
   const impresion = useEstacionImpresion();
   const [menu, setMenu] = useState(false);
@@ -31,15 +31,21 @@ function Marco({ children }: { children: ReactNode }) {
 
   const enlaces = [
     { href: "/pos", texto: "Mesas", insignia: 0 },
-    // El mesero solo atiende mesas. Domicilios, carta y caja son de caja
+    // El mesero solo atiende mesas y marca su presencia. Lo demás es de caja
     ...(puedeCobrar
       ? [
           { href: "/pos/domicilios", texto: "Domicilios", insignia: pendientesApp + mensajes, alerta: pendientesApp > 0 },
+          { href: "/pos/transacciones", texto: caja ? "Transacciones" : "Caja cerrada", insignia: 0, alerta: !caja, extra: ["/pos/caja"] },
+          { href: "/pos/informes", texto: "Informes", insignia: 0 },
           { href: "/pos/carta", texto: "Carta", insignia: 0 },
-          { href: "/pos/caja", texto: caja ? "Caja" : "Caja cerrada", insignia: 0, alerta: !caja },
+          { href: "/pos/tablas", texto: "Tablas", insignia: 0 },
         ]
       : []),
-    ...(esAdmin ? [{ href: "/pos/solicitudes", texto: "Aprobar", insignia: solicitudes.length, alerta: solicitudes.length > 0 }] : []),
+    ...(esAdmin ? [{ href: "/pos/parametros", texto: "Parámetros", insignia: 0 }] : []),
+    { href: "/pos/presencia", texto: "Presencia", insignia: 0 },
+    ...(esAdmin
+      ? [{ href: "/pos/solicitudes", texto: "Aprobar", insignia: solicitudes.length + devolucionesPendientes, alerta: solicitudes.length + devolucionesPendientes > 0 }]
+      : []),
   ];
 
   return (
@@ -51,7 +57,10 @@ function Marco({ children }: { children: ReactNode }) {
           </Link>
           <nav className="sin-barra ml-2 flex flex-1 gap-1 overflow-x-auto">
             {enlaces.map((e) => {
-              const activo = e.href === "/pos" ? ruta === "/pos" || ruta.startsWith("/pos/pedido") : ruta.startsWith(e.href);
+              const activo =
+                e.href === "/pos"
+                  ? ruta === "/pos" || ruta.startsWith("/pos/pedido")
+                  : ruta.startsWith(e.href) || ("extra" in e && e.extra?.some((x) => ruta.startsWith(x)));
               return (
                 <Link
                   key={e.href}

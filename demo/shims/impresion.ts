@@ -1,7 +1,19 @@
 "use client";
 // En la demostración no hay impresora: cada ticket aparece en la bandeja
 // "Impresora de caja" de la pantalla.
-export { htmlComanda, htmlPrecuenta, htmlRecibo, htmlCierreCaja, htmlFactura } from "../../src/lib/impresion";
+export {
+  htmlComanda,
+  htmlPrecuenta,
+  htmlRecibo,
+  htmlCierreCaja,
+  htmlFactura,
+  htmlMovimiento,
+  htmlBono,
+  htmlCotizacion,
+  htmlInformeDiario,
+  encabezadoDe,
+  type Encabezado,
+} from "../../src/lib/impresion";
 
 export interface Ticket {
   id: number;

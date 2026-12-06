@@ -13,6 +13,8 @@
     "probar": "node --env-file=.env.local scripts/probar-backend.mjs",
     "datos:demo": "node --env-file=.env.local scripts/datos-demo.mjs",
     "demo:datos": "esbuild demo/generar.ts --bundle --platform=node --format=esm --packages=external --outfile=demo/.generar.mjs --log-level=warning && node demo/.generar.mjs",
+    "probar:caja": "esbuild demo/probar-caja.ts --bundle --platform=node --format=esm --packages=external --outfile=demo/.probar-caja.mjs --log-level=warning && node demo/.probar-caja.mjs",
+    "mapa": "esbuild scripts/mapa-del-sistema.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/.mapa.mjs --log-level=warning && node scripts/.mapa.mjs",
     "demo": "npm run demo:datos && node demo/construir.mjs"
   },
   "dependencies": {

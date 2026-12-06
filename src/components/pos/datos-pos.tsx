@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePersonal } from "@/components/acceso-personal";
 import { sonarAlerta, useTiempoReal } from "@/lib/hooks";
-import type { Caja, Configuracion, Mesa, Mensaje, Pedido, Perfil, Solicitud } from "@/lib/tipos";
+import type { Caja, Configuracion, FormaPago, Mesa, Mensaje, Parametros, Pedido, Perfil, Solicitud } from "@/lib/tipos";
 
 interface DatosPOS {
   mesas: Mesa[];
@@ -13,6 +13,9 @@ interface DatosPOS {
   config: Configuracion | null;
   personal: Record<string, Perfil>;
   noLeidos: Record<number, number>;
+  formasPago: FormaPago[];
+  parametros: Parametros;
+  devolucionesPendientes: number;
   recargar: () => Promise<void>;
   cargado: boolean;
 }
@@ -34,11 +37,14 @@ export function ProveedorDatosPOS({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<Configuracion | null>(null);
   const [personal, setPersonal] = useState<Record<string, Perfil>>({});
   const [noLeidos, setNoLeidos] = useState<Record<number, number>>({});
+  const [formasPago, setFormasPago] = useState<FormaPago[]>([]);
+  const [parametros, setParametros] = useState<Parametros>({});
+  const [devolucionesPendientes, setDevolucionesPendientes] = useState(0);
   const [cargado, setCargado] = useState(false);
   const pendientesVistos = useRef<Set<number> | null>(null);
 
   const recargar = useCallback(async () => {
-    const [m, p, s, c, cfg, per, msj] = await Promise.all([
+    const [m, p, s, c, cfg, per, msj, fp, par, dev] = await Promise.all([
       supabase.from("mesas").select("*").eq("activo", true).order("orden"),
       supabase.from("pedidos").select("*").in("estado", ["pendiente", "abierto", "listo", "en_camino"]).order("created_at"),
       supabase.from("solicitudes").select("*").eq("estado", "pendiente").order("created_at"),
@@ -51,6 +57,11 @@ export function ProveedorDatosPOS({ children }: { children: ReactNode }) {
         .eq("de_cliente", true)
         .is("leido_at", null)
         .gte("created_at", new Date(Date.now() - 2 * 86400000).toISOString()),
+      supabase.from("formas_pago").select("*").order("orden"),
+      supabase.from("parametros").select("*"),
+      puedeCobrar
+        ? supabase.from("devoluciones").select("id", { count: "exact", head: true }).eq("estado", "pendiente")
+        : Promise.resolve({ count: 0 }),
     ]);
     const lista = (p.data as Pedido[]) ?? [];
     setMesas((m.data as Mesa[]) ?? []);
@@ -64,6 +75,11 @@ export function ProveedorDatosPOS({ children }: { children: ReactNode }) {
     const nl: Record<number, number> = {};
     for (const x of (msj.data as Pick<Mensaje, "pedido_id">[]) ?? []) nl[x.pedido_id] = (nl[x.pedido_id] ?? 0) + 1;
     setNoLeidos(nl);
+    setFormasPago((fp.data as FormaPago[]) ?? []);
+    const pm: Parametros = {};
+    for (const x of (par.data as { seccion: string; valores: Record<string, unknown> }[]) ?? []) pm[x.seccion] = x.valores;
+    setParametros(pm);
+    setDevolucionesPendientes((dev as { count: number | null }).count ?? 0);
 
     // Sonido cuando entra un pedido nuevo de la app. Solo en caja
     const pendientes = lista.filter((x) => x.estado === "pendiente").map((x) => x.id);
@@ -79,10 +95,10 @@ export function ProveedorDatosPOS({ children }: { children: ReactNode }) {
     recargar();
   }, [recargar]);
 
-  useTiempoReal(supabase, ["pedidos", "pedido_items", "solicitudes", "cajas", "mensajes", "configuracion"], recargar);
+  useTiempoReal(supabase, ["pedidos", "pedido_items", "solicitudes", "cajas", "mensajes", "configuracion", "devoluciones"], recargar);
 
   return (
-    <Contexto.Provider value={{ mesas, pedidos, solicitudes, caja, config, personal, noLeidos, recargar, cargado }}>
+    <Contexto.Provider value={{ mesas, pedidos, solicitudes, caja, config, personal, noLeidos, formasPago, parametros, devolucionesPendientes, recargar, cargado }}>
       {children}
     </Contexto.Provider>
   );

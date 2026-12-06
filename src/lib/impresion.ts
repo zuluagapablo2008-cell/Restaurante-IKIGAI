@@ -125,7 +125,7 @@ export function htmlRecibo(
   return documento(`
     <div class="c g">IKIGAI</div>
     <div class="c">FUSION FOOD</div>
-    <div class="c b">COMPROBANTE DE PAGO</div>
+    <div class="c b">${p.factura_numero ? `DOCUMENTO EQUIVALENTE POS No. ${esc(p.factura_prefijo ?? "")}${p.factura_numero}` : "COMPROBANTE DE PAGO"}</div>
     <div class="c">${esc(destinoTexto)} · Pedido ${p.id}</div>
     <div class="c">${fechaHora(new Date())}</div>
     <div class="linea"></div>
@@ -142,7 +142,7 @@ export function htmlRecibo(
     </table>
     <div class="linea"></div>
     <div class="c">¡Gracias por visitarnos!</div>
-    <div class="c" style="font-size:10px">Este comprobante no es factura electrónica.</div>
+    <div class="c" style="font-size:10px">${p.factura_numero ? "Representación impresa. El documento electrónico se envía a la DIAN cuando la facturación electrónica está activa." : "Este comprobante no es factura electrónica."}</div>
   `);
 }
 
@@ -288,4 +288,205 @@ export function imprimirHTML(html: string): Promise<void> {
       setTimeout(terminar, 1500);
     }, 150);
   });
+}
+
+// ---------------------------------------------------------------------
+// Documentos de caja, bonos, cotizaciones e informe diario
+// ---------------------------------------------------------------------
+export interface Encabezado {
+  nombre?: string;
+  razon_social?: string;
+  nit?: string;
+  regimen?: string;
+  texto_encabezado?: string;
+  texto_pie?: string;
+}
+
+function cabecera(e?: Encabezado) {
+  return `
+    <div class="c g">${esc(e?.nombre || "IKIGAI")}</div>
+    ${e?.razon_social ? `<div class="c">${esc(e.razon_social)}</div>` : `<div class="c">FUSION FOOD</div>`}
+    ${e?.nit ? `<div class="c">NIT ${esc(e.nit)}</div>` : ""}
+    ${e?.regimen ? `<div class="c">${esc(e.regimen)}</div>` : ""}
+    ${e?.texto_encabezado ? `<div class="c">${esc(e.texto_encabezado)}</div>` : ""}`;
+}
+
+export function htmlMovimiento(
+  m: { tipo: string; numero: number; valor: number; forma_pago: string; descripcion: string | null; created_at: string; pedido_id: number | null; anulado?: boolean },
+  concepto: string,
+  tercero: string | null,
+  usuario: string,
+  e?: Encabezado,
+) {
+  const titulo = m.tipo === "ingreso" ? "COMPROBANTE DE INGRESO" : "COMPROBANTE DE EGRESO";
+  return documento(`
+    ${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">${titulo}</div>
+    <div class="c xg">${m.tipo === "ingreso" ? "I" : "E"}-${m.numero}</div>
+    ${m.anulado ? `<div class="c inv">ANULADO</div>` : ""}
+    <div class="c">${fechaHora(m.created_at)}</div>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Concepto</td><td class="n">${esc(concepto)}</td></tr>
+      ${tercero ? `<tr><td>Tercero</td><td class="n">${esc(tercero)}</td></tr>` : ""}
+      ${m.pedido_id ? `<tr><td>Orden</td><td class="n">${m.pedido_id}</td></tr>` : ""}
+      <tr><td>Forma de pago</td><td class="n">${esc(NOMBRE_METODO[m.forma_pago as MetodoPago] ?? m.forma_pago)}</td></tr>
+    </table>
+    ${m.descripcion ? `<div>${esc(m.descripcion)}</div>` : ""}
+    <div class="linea"></div>
+    <div class="c xg">${cop(m.valor)}</div>
+    <div class="linea"></div>
+    <div>Registró: ${esc(usuario)}</div>
+    <br><br><div>Recibí ____________________</div>
+    <div>C.C. ____________________</div>
+  `);
+}
+
+export function htmlBono(
+  b: { codigo: string; tipo: string; valor_inicial: number; saldo: number; beneficiario: string | null; vence: string | null; notas: string | null; created_at: string },
+  e?: Encabezado,
+) {
+  const titulo = b.tipo === "bono" ? "BONO DE REGALO" : "VALE PARA CONSUMO";
+  return documento(`
+    ${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">${titulo}</div>
+    <div class="c xg">${esc(b.codigo)}</div>
+    <div class="linea"></div>
+    ${b.beneficiario ? `<div class="c">Para ${esc(b.beneficiario)}</div>` : ""}
+    <div class="c g">${cop(b.valor_inicial)}</div>
+    ${b.saldo !== b.valor_inicial ? `<div class="c">Saldo disponible ${cop(b.saldo)}</div>` : ""}
+    <div class="c">Emitido ${fechaHora(b.created_at)}</div>
+    ${b.vence ? `<div class="c b">Válido hasta ${esc(b.vence)}</div>` : ""}
+    ${b.notas ? `<div class="c">${esc(b.notas)}</div>` : ""}
+    <div class="linea"></div>
+    <div class="c" style="font-size:10px">Presenta este código al pagar. Se puede usar en varias visitas hasta agotar el saldo. No es canjeable por dinero.</div>
+  `);
+}
+
+export function htmlCotizacion(
+  c: { id: number; cliente_nombre: string; cliente_telefono: string | null; items: { nombre?: string; variante?: string | null; cantidad: number; precio?: number }[]; subtotal: number; validez_dias: number; notas: string | null; created_at: string; fecha_entrega?: string | null; anticipo?: number },
+  e?: Encabezado,
+) {
+  const filas = c.items
+    .map((i) => `<tr><td>${i.cantidad} x ${esc(i.nombre ?? "")}${i.variante ? ` (${esc(i.variante)})` : ""}</td><td class="n">${cop((i.precio ?? 0) * i.cantidad)}</td></tr>`)
+    .join("");
+  return documento(`
+    ${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">${c.fecha_entrega ? "PEDIDO COMERCIAL" : "COTIZACIÓN"} No. ${c.id}</div>
+    <div class="c">${fechaHora(c.created_at)}</div>
+    <div>Cliente: ${esc(c.cliente_nombre)}</div>
+    ${c.cliente_telefono ? `<div>Teléfono: ${esc(c.cliente_telefono)}</div>` : ""}
+    ${c.fecha_entrega ? `<div class="b">Entrega: ${fechaHora(c.fecha_entrega)}</div>` : ""}
+    <div class="linea"></div>
+    <table>${filas}</table>
+    <div class="linea"></div>
+    <table>
+      <tr><td class="b">TOTAL</td><td class="n b">${cop(c.subtotal)}</td></tr>
+      ${c.anticipo ? `<tr><td>Anticipo</td><td class="n">${cop(c.anticipo)}</td></tr><tr><td class="b">Saldo</td><td class="n b">${cop(c.subtotal - c.anticipo)}</td></tr>` : ""}
+    </table>
+    ${c.notas ? `<div class="linea"></div><div>${esc(c.notas)}</div>` : ""}
+    <div class="linea"></div>
+    <div class="c" style="font-size:10px">${c.fecha_entrega ? "Conserve este documento para reclamar su pedido." : `Precios con impuestos incluidos. Válida por ${c.validez_dias} días.`}</div>
+  `);
+}
+
+// Comprobante de informe diario como el que pide la DIAN para la caja
+export function htmlInformeDiario(
+  c: Caja,
+  fiscal: Record<string, unknown> | null,
+  abiertaPor: string,
+  cerradaPor: string,
+  e?: Encabezado,
+) {
+  const r = c.resumen;
+  const metodos = r
+    ? Object.entries(r.por_metodo)
+        .map(([m, v]) => {
+          const declarado = c.declarado?.[m];
+          const sistema = v as number;
+          const cajero = m === "efectivo" ? c.efectivo_contado : declarado;
+          return `<tr><td>${NOMBRE_METODO[m as MetodoPago] ?? m}</td><td class="n">${cop(sistema)}</td><td class="n">${cajero == null ? "" : cop(cajero)}</td></tr>`;
+        })
+        .join("")
+    : "";
+  const conteo = c.conteo_cierre
+    ? Object.entries(c.conteo_cierre)
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => Number(b[0]) - Number(a[0]))
+        .map(([d, n]) => `<tr><td>${cop(Number(d))} x ${n}</td><td class="n">${cop(Number(d) * n)}</td></tr>`)
+        .join("")
+    : "";
+  const movs = (r?.movimientos ?? [])
+    .map((m) => `<tr><td>${m.tipo === "ingreso" ? "I" : "E"}-${m.numero} ${esc(m.concepto)}</td><td class="n">${m.tipo === "egreso" ? "-" : ""}${cop(m.valor)}</td></tr>`)
+    .join("");
+  const f = (k: string) => Number(fiscal?.[k] ?? 0);
+  return documento(`
+    ${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">COMPROBANTE DE INFORME DIARIO</div>
+    <div class="c b">ARQUEO No. ${c.id}</div>
+    <div class="c">Apertura ${fechaHora(c.abierta_at)} · ${esc(abiertaPor)}</div>
+    <div class="c">Cierre ${fechaHora(c.cerrada_at)} · ${esc(cerradaPor)}</div>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Factura inicial</td><td class="n">${esc(r?.factura_desde ?? "")}</td></tr>
+      <tr><td>Factura final</td><td class="n">${esc(r?.factura_hasta ?? "")}</td></tr>
+      <tr><td>Documentos</td><td class="n">${r?.facturas ?? r?.pedidos ?? 0}</td></tr>
+    </table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Venta bruta</td><td class="n">${cop(f("venta_bruta") || r?.ventas)}</td></tr>
+      <tr><td>Descuentos</td><td class="n">${cop(r?.descuentos)}</td></tr>
+      <tr><td>Base gravable</td><td class="n">${cop(f("base"))}</td></tr>
+      <tr><td>Impuesto al consumo</td><td class="n">${cop(f("impuesto"))}</td></tr>
+      <tr><td>Domicilios</td><td class="n">${cop(r?.domicilios)}</td></tr>
+      <tr><td>Propinas</td><td class="n">${cop(r?.propinas)}</td></tr>
+      <tr><td>Devoluciones</td><td class="n">${cop(r?.devoluciones)}</td></tr>
+      <tr><td class="b">Total recaudado</td><td class="n b">${cop(r?.total_recaudado)}</td></tr>
+    </table>
+    <div class="linea"></div>
+    <table>
+      <tr><td class="b">Forma de pago</td><td class="n b">Sistema</td><td class="n b">Cajero</td></tr>
+      ${metodos}
+    </table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Ingresos de caja</td><td class="n">${cop(r?.ingresos)}</td></tr>
+      <tr><td>Egresos de caja</td><td class="n">-${cop(r?.egresos)}</td></tr>
+      ${movs}
+    </table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Base inicial</td><td class="n">${cop(c.base_inicial)}</td></tr>
+      <tr><td>Efectivo esperado</td><td class="n">${cop(c.efectivo_esperado)}</td></tr>
+      <tr><td>Efectivo contado</td><td class="n">${cop(c.efectivo_contado)}</td></tr>
+      <tr><td class="b">Diferencia</td><td class="n b">${cop(c.diferencia)}</td></tr>
+    </table>
+    ${conteo ? `<div class="linea"></div><div class="b">Conteo de efectivo</div><table>${conteo}</table>` : ""}
+    <div class="linea"></div>
+    <table>
+      <tr><td>Productos anulados</td><td class="n">${r?.items_anulados ?? 0}</td></tr>
+      <tr><td>Valor anulado</td><td class="n">${cop(r?.valor_anulado)}</td></tr>
+      <tr><td>Cuentas que quedaron abiertas</td><td class="n">${r?.pedidos_abiertos ?? 0}</td></tr>
+    </table>
+    ${c.notas ? `<div class="linea"></div><div>Notas: ${esc(c.notas)}</div>` : ""}
+    <br><br><div class="c">Firma cajero ____________________</div>
+    <br><div class="c">Firma administrador ______________</div>
+  `);
+}
+
+export function encabezadoDe(parametros: Record<string, Record<string, unknown>>): Encabezado {
+  const f = parametros.facturacion ?? {};
+  const t = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  return {
+    nombre: t("nombre_comercial") || "IKIGAI",
+    razon_social: t("razon_social"),
+    nit: t("nit"),
+    regimen: t("regimen").startsWith("Por definir") ? "" : t("regimen"),
+    texto_encabezado: t("texto_encabezado"),
+    texto_pie: t("texto_pie"),
+  };
 }

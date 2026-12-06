@@ -2758,6 +2758,2675 @@ set direccion = coalesce(nullif(direccion, ''), 'Transversal 31 Sur # 32D-70, Zo
     ciudad = case when coalesce(ciudad, '') in ('', 'Ciudad de ejemplo') then 'Envigado, Antioquia' else ciudad end
 where id = 1;
 
+-- ===== supabase/migrations/20261206000008_formas_pago_nuevas.sql =====
+-- =====================================================================
+-- IKIGAI · Formas de pago nuevas
+-- Van en su propio archivo porque Postgres no deja usar un valor nuevo
+-- de un tipo en la misma transacción en que se crea
+-- =====================================================================
+alter type public.metodo_pago add value if not exists 'qr';
+alter type public.metodo_pago add value if not exists 'credito';
+alter type public.metodo_pago add value if not exists 'bono';
+alter type public.metodo_pago add value if not exists 'retencion';
+
+-- Los valores nuevos del tipo metodo_pago deben quedar guardados antes de usarlos
+commit;
+
+-- ===== supabase/migrations/20261206000009_tablas_principales.sql =====
+-- =====================================================================
+-- IKIGAI · Tablas principales de caja
+-- Catálogos que usa la caja: formas de pago, terceros, almacenes,
+-- unidades, denominaciones, bancos, tarjetas, listas de precios,
+-- impuestos, retenciones, áreas de servicio, tipos de preparación,
+-- conceptos de caja y parámetros. Todo cambio queda en la auditoría.
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Formas de pago. El código es fijo porque lo usan los pagos. Se puede
+-- cambiar el nombre, el orden, si está activa y su código DIAN
+-- ---------------------------------------------------------------------
+create table public.formas_pago (
+  codigo text primary key,
+  nombre text not null,
+  activo boolean not null default true,
+  orden integer not null default 0,
+  afecta_efectivo boolean not null default false,
+  pide_referencia boolean not null default false,
+  codigo_dian text not null default 'ZZZ',
+  canales text[]
+);
+insert into public.formas_pago (codigo, nombre, activo, orden, afecta_efectivo, pide_referencia, codigo_dian, canales) values
+  ('efectivo', 'Efectivo', true, 1, true, false, '10', null),
+  ('tarjeta', 'Datáfono', true, 2, false, true, '48', null),
+  ('qr', 'Código QR', true, 3, false, false, '47', null),
+  ('transferencia', 'Transferencia', true, 4, false, true, '47', null),
+  ('nequi', 'Nequi', true, 5, false, false, '47', null),
+  ('rappi', 'Rappi', true, 6, false, false, 'ZZZ', '{rappi}'),
+  ('didi', 'DiDi', true, 7, false, false, 'ZZZ', '{didi}'),
+  ('wompi', 'Web Wompi', true, 8, false, false, 'ZZZ', '{app}'),
+  ('bono', 'Bono o vale', true, 9, false, true, '71', null),
+  ('credito', 'Crédito de consumo', true, 10, false, false, 'ZZZ', null),
+  ('retencion', 'Retención del cliente', false, 11, false, true, 'ZZZ', null);
+
+-- ---------------------------------------------------------------------
+-- Terceros: clientes, proveedores, empleados, socios, domiciliarios
+-- Los códigos de documento son los de la DIAN: 13 cédula, 31 NIT,
+-- 22 cédula de extranjería, 41 pasaporte, 12 tarjeta de identidad
+-- ---------------------------------------------------------------------
+create table public.clases_tercero (
+  id bigint generated always as identity primary key,
+  nombre text not null unique,
+  activo boolean not null default true
+);
+insert into public.clases_tercero (nombre) values
+  ('Cliente'), ('Proveedor'), ('Empleado'), ('Socio'), ('Domiciliario'), ('Plataforma');
+
+create table public.terceros (
+  id bigint generated always as identity primary key,
+  tipo_persona text not null default 'natural' check (tipo_persona in ('natural', 'juridica')),
+  tipo_documento text not null default '13',
+  documento text not null check (length(trim(documento)) between 3 and 20),
+  dv text,
+  nombre text not null check (length(trim(nombre)) >= 2),
+  nombre_comercial text,
+  direccion text,
+  ciudad text default 'Envigado',
+  telefono text,
+  correo text,
+  responsabilidad_fiscal text not null default 'R-99-PN',
+  responsable_iva boolean not null default false,
+  clases text[] not null default '{Cliente}',
+  cupo_credito integer not null default 0 check (cupo_credito >= 0),
+  activo boolean not null default true,
+  notas text,
+  created_at timestamptz not null default now(),
+  unique (tipo_documento, documento)
+);
+create index on public.terceros (nombre);
+insert into public.terceros (tipo_documento, documento, nombre, clases) values
+  ('13', '222222222222', 'Consumidor final', '{Cliente}'),
+  ('31', '999', 'Proveedores varios', '{Proveedor}'),
+  ('13', '888', 'Socios Ikigai', '{Socio}');
+
+-- ---------------------------------------------------------------------
+-- Almacenes, unidades de medida, denominaciones, bancos y tarjetas
+-- ---------------------------------------------------------------------
+create table public.almacenes (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  direccion text,
+  principal boolean not null default false,
+  activo boolean not null default true
+);
+insert into public.almacenes (nombre, direccion, principal) values ('Ikigai Envigado', 'Transversal 31 Sur # 32D-70, Zona 2', true);
+
+create table public.unidades_medida (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  abreviatura text not null,
+  codigo_dian text not null default '94',
+  activo boolean not null default true
+);
+insert into public.unidades_medida (nombre, abreviatura, codigo_dian) values
+  ('Unidad', 'und', '94'), ('Porción', 'por', '94'), ('Kilogramo', 'kg', 'KGM'), ('Gramo', 'g', 'GRM'),
+  ('Litro', 'l', 'LTR'), ('Mililitro', 'ml', 'MLT');
+
+create table public.denominaciones (
+  valor integer primary key check (valor > 0),
+  tipo text not null default 'billete' check (tipo in ('billete', 'moneda')),
+  activo boolean not null default true
+);
+insert into public.denominaciones (valor, tipo) values
+  (100000, 'billete'), (50000, 'billete'), (20000, 'billete'), (10000, 'billete'), (5000, 'billete'), (2000, 'billete'),
+  (1000, 'moneda'), (500, 'moneda'), (200, 'moneda'), (100, 'moneda'), (50, 'moneda');
+
+create table public.bancos (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  tipo_cuenta text not null default 'Ahorros',
+  numero_cuenta text,
+  activo boolean not null default true
+);
+insert into public.bancos (nombre) values ('Bancolombia');
+
+create table public.tarjetas (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  tipo text not null default 'credito' check (tipo in ('credito', 'debito')),
+  comision_porcentaje numeric(5, 2) not null default 0 check (comision_porcentaje between 0 and 100),
+  activo boolean not null default true
+);
+insert into public.tarjetas (nombre, tipo) values
+  ('Visa', 'credito'), ('Mastercard', 'credito'), ('American Express', 'credito'), ('Diners', 'credito'),
+  ('Débito Maestro', 'debito'), ('Débito Visa Electron', 'debito');
+
+-- ---------------------------------------------------------------------
+-- Listas de precios. Rappi y DiDi pueden tener precio distinto al del
+-- salón: un ajuste en porcentaje para toda la lista y precios propios
+-- por plato que mandan sobre el ajuste
+-- ---------------------------------------------------------------------
+create table public.listas_precios (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  canal public.canal_pedido unique,
+  ajuste_porcentaje numeric(5, 2) not null default 0 check (ajuste_porcentaje between -90 and 300),
+  redondeo integer not null default 100 check (redondeo in (1, 50, 100, 500, 1000)),
+  activo boolean not null default true
+);
+insert into public.listas_precios (nombre, canal) values ('Rappi', 'rappi'), ('DiDi', 'didi');
+
+create table public.precios_lista (
+  lista_id bigint not null references public.listas_precios (id) on delete cascade,
+  producto_id bigint not null references public.productos (id) on delete cascade,
+  precio integer not null check (precio >= 0),
+  precio_medio integer check (precio_medio >= 0),
+  primary key (lista_id, producto_id)
+);
+
+-- Precio de un plato en el canal del pedido
+create or replace function public.precio_en_canal(p_producto_id bigint, p_canal public.canal_pedido, p_medio boolean)
+returns integer
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  v_prod public.productos;
+  v_lista public.listas_precios;
+  v_propio public.precios_lista;
+  v_base integer;
+begin
+  select * into v_prod from public.productos where id = p_producto_id;
+  v_base := case when p_medio then v_prod.precio_medio else v_prod.precio end;
+  if v_base is null then
+    return null;
+  end if;
+  select * into v_lista from public.listas_precios where canal = p_canal and activo;
+  if not found then
+    return v_base;
+  end if;
+  select * into v_propio from public.precios_lista where lista_id = v_lista.id and producto_id = p_producto_id;
+  if found then
+    return coalesce(case when p_medio then v_propio.precio_medio else v_propio.precio end, v_base);
+  end if;
+  if v_lista.ajuste_porcentaje = 0 then
+    return v_base;
+  end if;
+  return (round(v_base * (1 + v_lista.ajuste_porcentaje / 100.0) / v_lista.redondeo) * v_lista.redondeo)::integer;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Impuestos: tabla de IVA y otros conceptos como el impuesto al consumo
+-- Códigos DIAN: 01 IVA, 04 INC, ZZ no aplica
+-- ---------------------------------------------------------------------
+create table public.impuestos (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  tipo text not null check (tipo in ('IVA', 'INC', 'ICUI', 'IBUA', 'OTRO')),
+  codigo_dian text not null,
+  porcentaje numeric(5, 2) not null default 0 check (porcentaje between 0 and 100),
+  activo boolean not null default true
+);
+insert into public.impuestos (nombre, tipo, codigo_dian, porcentaje) values
+  ('IVA excluido', 'IVA', '01', 0),
+  ('IVA 5%', 'IVA', '01', 5),
+  ('IVA 19%', 'IVA', '01', 19),
+  ('Impuesto al consumo 8%', 'INC', '04', 8),
+  ('No responsable de impuesto al consumo', 'OTRO', 'ZZ', 0),
+  ('Ultraprocesados comestibles', 'ICUI', '35', 20),
+  ('Bebidas ultraprocesadas azucaradas', 'IBUA', '34', 0);
+
+-- Retenciones. Bases en pesos para 2026 con UVT de 52.374. El
+-- contador debe confirmar tarifas y la del ICA de Envigado
+create table public.retenciones (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  tipo text not null check (tipo in ('ReteFuente', 'ReteIVA', 'ReteICA')),
+  porcentaje numeric(6, 3) not null default 0 check (porcentaje between 0 and 100),
+  base_minima integer not null default 0 check (base_minima >= 0),
+  activo boolean not null default true
+);
+insert into public.retenciones (nombre, tipo, porcentaje, base_minima) values
+  ('Compras generales', 'ReteFuente', 2.5, 1414098),
+  ('Servicios generales', 'ReteFuente', 4, 209496),
+  ('Servicio de restaurante', 'ReteFuente', 3.5, 209496),
+  ('Retención de IVA', 'ReteIVA', 15, 0),
+  ('ICA Envigado por definir', 'ReteICA', 0, 0);
+
+-- ---------------------------------------------------------------------
+-- Áreas de servicio, tipos de preparación y conceptos de caja
+-- ---------------------------------------------------------------------
+create table public.areas_servicio (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  impresora text,
+  activo boolean not null default true
+);
+insert into public.areas_servicio (nombre, impresora) values ('Cocina', 'Impresora de caja'), ('Barra', 'Impresora de caja');
+alter table public.categorias add column if not exists area_id bigint references public.areas_servicio (id);
+update public.categorias set area_id = (select id from public.areas_servicio where nombre = 'Cocina') where area_id is null;
+
+create table public.tipos_preparacion (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  orden integer not null default 0,
+  activo boolean not null default true
+);
+insert into public.tipos_preparacion (nombre, orden) values
+  ('Sin queso crema', 1), ('Sin cebolla', 2), ('Salsa aparte', 3), ('Picante', 4), ('Sin picante', 5),
+  ('Sin ajonjolí', 6), ('Bien cocido', 7), ('Para llevar', 8);
+
+create table public.conceptos_caja (
+  id bigint generated always as identity primary key,
+  nombre text not null,
+  tipo text not null check (tipo in ('ingreso', 'egreso')),
+  pide_pedido boolean not null default false,
+  pide_tercero boolean not null default false,
+  es_gasto boolean not null default true,
+  sistema text unique,
+  orden integer not null default 0,
+  activo boolean not null default true
+);
+insert into public.conceptos_caja (nombre, tipo, pide_pedido, pide_tercero, es_gasto, sistema, orden) values
+  ('Pago a domiciliario', 'egreso', true, false, true, 'pago_domicilio', 1),
+  ('Compra de insumos', 'egreso', false, true, true, null, 2),
+  ('Pago a proveedor', 'egreso', false, true, true, null, 3),
+  ('Adelanto o pago a empleado', 'egreso', false, true, true, null, 4),
+  ('Entrega de propinas', 'egreso', false, false, false, 'pago_propinas', 5),
+  ('Gastos varios', 'egreso', false, false, true, null, 6),
+  ('Traslado de efectivo', 'egreso', false, false, false, 'traslado', 7),
+  ('Devolución a cliente', 'egreso', true, false, false, 'devolucion', 8),
+  ('Abono a crédito', 'ingreso', false, true, false, 'abono_credito', 1),
+  ('Venta de bono o vale', 'ingreso', false, false, false, 'venta_bono', 2),
+  ('Base adicional', 'ingreso', false, false, false, null, 3),
+  ('Otros ingresos', 'ingreso', false, false, false, null, 4);
+
+-- ---------------------------------------------------------------------
+-- Parámetros por sección
+-- ---------------------------------------------------------------------
+create table public.parametros (
+  seccion text primary key check (seccion in ('facturacion', 'ordenes', 'domicilios', 'documentos_caja', 'facturacion_electronica', 'tienda_virtual')),
+  valores jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+insert into public.parametros (seccion, valores) values
+  ('facturacion', jsonb_build_object(
+    'nombre_comercial', 'Ikigai Fusion Food', 'razon_social', '', 'nit', '', 'regimen', 'Por definir con el contador',
+    'impuesto_id', null, 'texto_encabezado', '', 'texto_pie', 'Gracias por su compra',
+    'texto_precuenta', 'Este documento no equivale a factura. La propina es voluntaria.', 'imprimir_al_cobrar', false)),
+  ('ordenes', jsonb_build_object('exigir_personas', false, 'bloquear_sin_caja', false, 'minutos_alerta_mesa', 90)),
+  ('domicilios', jsonb_build_object('tiempo_estimado_min', 45, 'pago_domiciliario', 'igual_al_cobrado')),
+  ('documentos_caja', jsonb_build_object('tope_egreso_cajero', 200000, 'imprimir_comprobante', true, 'cierre_ciego', true)),
+  ('facturacion_electronica', jsonb_build_object(
+    'activa', false, 'proveedor', 'simulado', 'ambiente', 'pruebas', 'documento', 'pos_electronico',
+    'valor_uvt', 52374, 'tope_pos_uvt', 5, 'correo_copia', '')),
+  ('tienda_virtual', jsonb_build_object('puntos_por_mil', 1, 'tiempo_preparacion_min', 30));
+
+create or replace function public.parametro(p_seccion text, p_clave text)
+returns jsonb
+language sql stable security definer
+set search_path = public
+as $$ select valores -> p_clave from public.parametros where seccion = p_seccion $$;
+
+-- Costo y código de cada plato para utilidad e informes
+alter table public.productos
+  add column if not exists costo integer check (costo >= 0),
+  add column if not exists codigo text;
+
+-- ---------------------------------------------------------------------
+-- Seguridad: el personal lee, administración cambia. Terceros también
+-- los crea caja. Las formas de pago no se crean ni se borran
+-- ---------------------------------------------------------------------
+create or replace function public._auditar_catalogo()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  perform public._auditar('cambiar_' || tg_table_name, null, jsonb_build_object(
+    'operacion', lower(tg_op),
+    'antes', case when tg_op in ('UPDATE', 'DELETE') then to_jsonb(old) end,
+    'despues', case when tg_op in ('INSERT', 'UPDATE') then to_jsonb(new) end));
+  return coalesce(new, old);
+end;
+$$;
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['clases_tercero', 'almacenes', 'unidades_medida', 'denominaciones', 'bancos', 'tarjetas',
+    'listas_precios', 'precios_lista', 'impuestos', 'retenciones', 'areas_servicio', 'tipos_preparacion', 'conceptos_caja']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('create policy "personal lee" on public.%I for select to authenticated using (public.es_staff())', t);
+    execute format('create policy "admin gestiona" on public.%I for all to authenticated using (public.es_admin()) with check (public.es_admin())', t);
+    execute format('create trigger auditar_cambios after insert or update or delete on public.%I for each row execute function public._auditar_catalogo()', t);
+  end loop;
+end;
+$$;
+
+alter table public.formas_pago enable row level security;
+create policy "personal lee" on public.formas_pago for select to authenticated using (public.es_staff());
+create policy "admin cambia" on public.formas_pago for update to authenticated using (public.es_admin()) with check (public.es_admin());
+create trigger auditar_cambios after update on public.formas_pago for each row execute function public._auditar_catalogo();
+
+alter table public.terceros enable row level security;
+create policy "caja lee" on public.terceros for select to authenticated using (public.puede_cobrar());
+create policy "caja crea" on public.terceros for insert to authenticated with check (public.puede_cobrar());
+create policy "caja cambia" on public.terceros for update to authenticated using (public.puede_cobrar()) with check (public.puede_cobrar());
+create trigger auditar_cambios after insert or update or delete on public.terceros for each row execute function public._auditar_catalogo();
+
+alter table public.parametros enable row level security;
+create policy "personal lee" on public.parametros for select to authenticated using (public.es_staff());
+create policy "admin cambia" on public.parametros for update to authenticated using (public.es_admin()) with check (public.es_admin());
+create trigger auditar_cambios after update on public.parametros for each row execute function public._auditar_catalogo();
+
+-- El costo de los platos solo lo cambia administración
+create or replace function public._proteger_costo()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if new.costo is distinct from old.costo and auth.uid() is not null and not public.es_admin() then
+    raise exception 'Solo un administrador cambia el costo de los platos';
+  end if;
+  return new;
+end;
+$$;
+create trigger proteger_costo before update on public.productos for each row execute function public._proteger_costo();
+
+grant execute on function public.precio_en_canal(bigint, public.canal_pedido, boolean), public.parametro(text, text) to authenticated;
+
+-- ===== supabase/migrations/20261206000010_transacciones.sql =====
+-- =====================================================================
+-- IKIGAI · Transacciones de caja
+-- Numeración de facturas con resolución, documentos de caja (ingresos y
+-- egresos ligados a pedidos y terceros), traslados de efectivo, bonos y
+-- vales, créditos de consumo, devoluciones con aprobación, cotizaciones
+-- y pedidos comerciales, apertura y cierre ampliados
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Resoluciones de facturación de la DIAN
+-- ---------------------------------------------------------------------
+create table public.resoluciones (
+  id bigint generated always as identity primary key,
+  tipo text not null default 'pos_electronico'
+    check (tipo in ('pos_electronico', 'factura_electronica', 'pos_papel', 'contingencia')),
+  numero text not null,
+  fecha date not null,
+  prefijo text not null default '',
+  desde bigint not null check (desde > 0),
+  hasta bigint not null,
+  siguiente bigint not null,
+  vigente_desde date not null,
+  vigente_hasta date not null,
+  activa boolean not null default false,
+  notas text,
+  created_at timestamptz not null default now(),
+  check (hasta >= desde),
+  check (siguiente between desde and hasta + 1),
+  check (vigente_hasta >= vigente_desde)
+);
+create unique index una_resolucion_activa on public.resoluciones ((true)) where activa;
+alter table public.resoluciones enable row level security;
+create policy "caja lee" on public.resoluciones for select to authenticated using (public.puede_cobrar());
+create policy "admin gestiona" on public.resoluciones for all to authenticated using (public.es_admin()) with check (public.es_admin());
+create trigger auditar_cambios after insert or update or delete on public.resoluciones for each row execute function public._auditar_catalogo();
+
+alter table public.pedidos
+  add column if not exists tercero_id bigint references public.terceros (id),
+  add column if not exists resolucion_id bigint references public.resoluciones (id),
+  add column if not exists factura_prefijo text,
+  add column if not exists factura_numero bigint,
+  add column if not exists devuelto integer not null default 0;
+create unique index if not exists factura_unica on public.pedidos (factura_prefijo, factura_numero) where factura_numero is not null;
+create index if not exists pedidos_tercero on public.pedidos (tercero_id);
+
+alter table public.cajas
+  add column if not exists conteo_apertura jsonb,
+  add column if not exists conteo_cierre jsonb,
+  add column if not exists declarado jsonb;
+
+-- ---------------------------------------------------------------------
+-- Documentos de caja: ingresos y egresos
+-- ---------------------------------------------------------------------
+create sequence public.consecutivo_ingresos;
+create sequence public.consecutivo_egresos;
+
+create table public.movimientos_caja (
+  id bigint generated always as identity primary key,
+  caja_id bigint not null references public.cajas (id),
+  tipo text not null check (tipo in ('ingreso', 'egreso')),
+  numero bigint not null,
+  concepto_id bigint not null references public.conceptos_caja (id),
+  tercero_id bigint references public.terceros (id),
+  pedido_id bigint references public.pedidos (id),
+  banco_id bigint references public.bancos (id),
+  forma_pago text not null default 'efectivo' references public.formas_pago (codigo),
+  valor integer not null check (valor > 0),
+  descripcion text,
+  anulado boolean not null default false,
+  anulado_por uuid references public.perfiles (id),
+  anulado_at timestamptz,
+  motivo_anulacion text,
+  creado_por uuid references public.perfiles (id),
+  created_at timestamptz not null default now(),
+  unique (tipo, numero)
+);
+create index on public.movimientos_caja (caja_id);
+create index on public.movimientos_caja (created_at);
+create index on public.movimientos_caja (pedido_id);
+create index on public.movimientos_caja (tercero_id);
+create trigger movimientos_sin_borrado before delete on public.movimientos_caja
+for each row execute function public.bloquear_borrado();
+alter table public.movimientos_caja enable row level security;
+create policy "caja ve movimientos" on public.movimientos_caja for select to authenticated using (public.puede_cobrar());
+revoke insert, update, delete on public.movimientos_caja from authenticated, anon;
+
+-- Efectivo que debería haber en el cajón
+create or replace function public._efectivo_caja(p_caja_id bigint)
+returns integer
+language sql stable security definer
+set search_path = public
+as $$
+  select (select base_inicial from public.cajas where id = p_caja_id)
+    + coalesce((select sum(monto) from public.pagos where caja_id = p_caja_id and metodo::text = 'efectivo'), 0)::integer
+    + coalesce((select sum(case when tipo = 'ingreso' then valor else -valor end) from public.movimientos_caja
+                where caja_id = p_caja_id and not anulado and forma_pago = 'efectivo'), 0)::integer
+$$;
+
+create or replace function public._caja_abierta()
+returns bigint
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  v_id bigint;
+begin
+  select id into v_id from public.cajas where estado = 'abierta';
+  if v_id is null then
+    raise exception 'Primero hay que hacer la apertura de caja';
+  end if;
+  return v_id;
+end;
+$$;
+
+-- Inserta un documento de caja sin revisar permisos. Lo usan las
+-- funciones de caja después de validar
+create or replace function public._insertar_movimiento(
+  p_sistema text,
+  p_concepto_id bigint,
+  p_valor integer,
+  p_forma_pago text,
+  p_tercero_id bigint,
+  p_pedido_id bigint,
+  p_descripcion text,
+  p_banco_id bigint default null
+)
+returns public.movimientos_caja
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_concepto public.conceptos_caja;
+  v_mov public.movimientos_caja;
+  v_caja bigint := public._caja_abierta();
+begin
+  if p_sistema is not null then
+    select * into v_concepto from public.conceptos_caja where sistema = p_sistema;
+  else
+    select * into v_concepto from public.conceptos_caja where id = p_concepto_id;
+  end if;
+  if not found then
+    raise exception 'Concepto de caja no encontrado';
+  end if;
+  if p_valor is null or p_valor <= 0 then
+    raise exception 'Escribe un valor mayor que cero';
+  end if;
+  if not exists (select 1 from public.formas_pago where codigo = p_forma_pago and codigo not in ('credito', 'bono', 'retencion')) then
+    raise exception 'Forma de pago no válida para un documento de caja';
+  end if;
+  if v_concepto.tipo = 'egreso' and p_forma_pago = 'efectivo' and public._efectivo_caja(v_caja) < p_valor then
+    raise exception 'No hay suficiente efectivo en caja para este egreso';
+  end if;
+
+  insert into public.movimientos_caja
+    (caja_id, tipo, numero, concepto_id, tercero_id, pedido_id, banco_id, forma_pago, valor, descripcion, creado_por)
+  values
+    (v_caja, v_concepto.tipo,
+     case when v_concepto.tipo = 'ingreso' then nextval('public.consecutivo_ingresos') else nextval('public.consecutivo_egresos') end,
+     v_concepto.id, p_tercero_id, p_pedido_id, p_banco_id, p_forma_pago, p_valor,
+     nullif(left(trim(coalesce(p_descripcion, '')), 300), ''), auth.uid())
+  returning * into v_mov;
+
+  perform public._auditar(v_concepto.tipo, p_pedido_id, jsonb_build_object(
+    'movimiento_id', v_mov.id, 'numero', v_mov.numero, 'concepto', v_concepto.nombre, 'valor', p_valor,
+    'forma_pago', p_forma_pago, 'tercero_id', p_tercero_id));
+  return v_mov;
+end;
+$$;
+
+-- Saldo de crédito de consumo de un tercero
+create or replace function public.saldo_credito(p_tercero_id bigint)
+returns integer
+language sql stable security definer
+set search_path = public
+as $$
+  select case when not public.puede_cobrar() then null else (coalesce((
+      select sum(pg.monto) from public.pagos pg join public.pedidos p on p.id = pg.pedido_id
+      where p.tercero_id = p_tercero_id and pg.metodo::text = 'credito' and p.estado = 'cerrado'), 0)
+    - coalesce((
+      select sum(m.valor) from public.movimientos_caja m join public.conceptos_caja c on c.id = m.concepto_id
+      where m.tercero_id = p_tercero_id and c.sistema = 'abono_credito' and not m.anulado), 0))::integer end
+$$;
+
+-- Ingreso o egreso que registra caja a mano
+create or replace function public.registrar_movimiento(
+  p_concepto_id bigint,
+  p_valor integer,
+  p_forma_pago text default 'efectivo',
+  p_tercero_id bigint default null,
+  p_pedido_id bigint default null,
+  p_descripcion text default null,
+  p_banco_id bigint default null
+)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_concepto public.conceptos_caja;
+  v_tope integer;
+  v_mov public.movimientos_caja;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'Solo caja registra ingresos y egresos';
+  end if;
+  select * into v_concepto from public.conceptos_caja where id = p_concepto_id and activo;
+  if not found then
+    raise exception 'Concepto de caja no encontrado';
+  end if;
+  if v_concepto.sistema in ('venta_bono', 'devolucion', 'traslado') then
+    raise exception 'Este concepto se registra desde su propia opción en Transacciones';
+  end if;
+  if v_concepto.pide_pedido and p_pedido_id is null then
+    raise exception 'Este concepto necesita el número de la orden';
+  end if;
+  if p_pedido_id is not null and not exists (select 1 from public.pedidos where id = p_pedido_id) then
+    raise exception 'La orden % no existe', p_pedido_id;
+  end if;
+  if v_concepto.pide_tercero and p_tercero_id is null then
+    raise exception 'Este concepto necesita el tercero';
+  end if;
+  if v_concepto.sistema = 'abono_credito' and p_valor > public.saldo_credito(p_tercero_id) then
+    raise exception 'El abono supera el saldo del crédito, que es %', public.saldo_credito(p_tercero_id);
+  end if;
+  if v_concepto.tipo = 'egreso' and not public.es_admin() then
+    v_tope := coalesce((public.parametro('documentos_caja', 'tope_egreso_cajero'))::integer, 0);
+    if v_tope > 0 and p_valor > v_tope then
+      raise exception 'El egreso supera el tope de caja de %. Debe registrarlo un administrador', v_tope;
+    end if;
+  end if;
+
+  v_mov := public._insertar_movimiento(null, v_concepto.id, p_valor, coalesce(p_forma_pago, 'efectivo'),
+    p_tercero_id, p_pedido_id, p_descripcion, p_banco_id);
+  return to_jsonb(v_mov);
+end;
+$$;
+
+create or replace function public.anular_movimiento(p_id bigint, p_motivo text)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_mov public.movimientos_caja;
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador anula documentos de caja';
+  end if;
+  if length(trim(coalesce(p_motivo, ''))) < 4 then
+    raise exception 'Escribe el motivo de la anulación';
+  end if;
+  select * into v_mov from public.movimientos_caja where id = p_id for update;
+  if not found or v_mov.anulado then
+    raise exception 'Este documento no existe o ya está anulado';
+  end if;
+  if not exists (select 1 from public.cajas where id = v_mov.caja_id and estado = 'abierta') then
+    raise exception 'La caja de este documento ya se cerró';
+  end if;
+  update public.movimientos_caja
+  set anulado = true, anulado_por = auth.uid(), anulado_at = now(), motivo_anulacion = trim(p_motivo)
+  where id = p_id;
+  perform public._auditar('anular_movimiento', v_mov.pedido_id, jsonb_build_object(
+    'movimiento_id', p_id, 'tipo', v_mov.tipo, 'numero', v_mov.numero, 'valor', v_mov.valor, 'motivo', p_motivo));
+end;
+$$;
+
+-- Traslado de efectivo a caja fuerte, banco u otra caja
+create or replace function public.trasladar_efectivo(p_valor integer, p_destino text, p_banco_id bigint default null, p_notas text default null)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_mov public.movimientos_caja;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  if length(trim(coalesce(p_destino, ''))) < 3 then
+    raise exception 'Escribe a dónde va el efectivo';
+  end if;
+  v_mov := public._insertar_movimiento('traslado', null, p_valor, 'efectivo', null, null,
+    'Traslado a ' || trim(p_destino) || coalesce('. ' || nullif(trim(p_notas), ''), ''), p_banco_id);
+  return to_jsonb(v_mov);
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Bonos de regalo y vales de consumo
+-- ---------------------------------------------------------------------
+create table public.bonos (
+  id bigint generated always as identity primary key,
+  codigo text not null unique,
+  tipo text not null check (tipo in ('bono', 'vale')),
+  tercero_id bigint references public.terceros (id),
+  beneficiario text,
+  valor_inicial integer not null check (valor_inicial > 0),
+  saldo integer not null check (saldo >= 0),
+  vence date,
+  estado text not null default 'activo' check (estado in ('activo', 'agotado', 'anulado')),
+  movimiento_id bigint references public.movimientos_caja (id),
+  notas text,
+  creado_por uuid references public.perfiles (id),
+  created_at timestamptz not null default now()
+);
+alter table public.bonos enable row level security;
+create policy "caja ve bonos" on public.bonos for select to authenticated using (public.puede_cobrar());
+revoke insert, update, delete on public.bonos from authenticated, anon;
+
+create or replace function public._crear_bono(p_tipo text, p_valor integer, p_tercero_id bigint, p_beneficiario text, p_vence date, p_notas text, p_movimiento_id bigint)
+returns public.bonos
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_codigo text;
+  v_bono public.bonos;
+begin
+  if p_tipo not in ('bono', 'vale') then
+    raise exception 'Tipo inválido';
+  end if;
+  loop
+    v_codigo := upper(case when p_tipo = 'bono' then 'B' else 'V' end || substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+    exit when not exists (select 1 from public.bonos where codigo = v_codigo);
+  end loop;
+  insert into public.bonos (codigo, tipo, tercero_id, beneficiario, valor_inicial, saldo, vence, movimiento_id, notas, creado_por)
+  values (v_codigo, p_tipo, p_tercero_id, nullif(trim(coalesce(p_beneficiario, '')), ''), p_valor, p_valor, p_vence,
+          p_movimiento_id, nullif(trim(coalesce(p_notas, '')), ''), auth.uid())
+  returning * into v_bono;
+  return v_bono;
+end;
+$$;
+
+create or replace function public.emitir_bono(
+  p_tipo text,
+  p_valor integer,
+  p_forma_pago text default 'efectivo',
+  p_beneficiario text default null,
+  p_tercero_id bigint default null,
+  p_vence date default null,
+  p_notas text default null
+)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_mov public.movimientos_caja;
+  v_bono public.bonos;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  if p_beneficiario is null and p_tercero_id is null then
+    raise exception 'Escribe a nombre de quién queda';
+  end if;
+  v_mov := public._insertar_movimiento('venta_bono', null, p_valor, coalesce(p_forma_pago, 'efectivo'), p_tercero_id, null,
+    case when p_tipo = 'bono' then 'Bono de regalo' else 'Vale de consumo' end || coalesce(' para ' || nullif(trim(p_beneficiario), ''), ''));
+  v_bono := public._crear_bono(p_tipo, p_valor, p_tercero_id, p_beneficiario, p_vence, p_notas, v_mov.id);
+  return to_jsonb(v_bono);
+end;
+$$;
+
+create or replace function public.anular_bono(p_id bigint, p_motivo text)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_bono public.bonos;
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador anula bonos';
+  end if;
+  select * into v_bono from public.bonos where id = p_id for update;
+  if not found or v_bono.estado = 'anulado' then
+    raise exception 'El bono no existe o ya está anulado';
+  end if;
+  if v_bono.saldo <> v_bono.valor_inicial then
+    raise exception 'El bono ya se usó. Solo se anulan bonos sin usar';
+  end if;
+  if v_bono.movimiento_id is not null then
+    perform public.anular_movimiento(v_bono.movimiento_id, 'Anulación del bono ' || v_bono.codigo || ': ' || coalesce(p_motivo, ''));
+  end if;
+  update public.bonos set estado = 'anulado', saldo = 0 where id = p_id;
+  perform public._auditar('anular_bono', null, jsonb_build_object('bono', v_bono.codigo, 'valor', v_bono.valor_inicial, 'motivo', p_motivo));
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Numeración de facturas
+-- ---------------------------------------------------------------------
+create or replace function public._siguiente_factura()
+returns public.resoluciones
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_res public.resoluciones;
+begin
+  select * into v_res from public.resoluciones where activa for update;
+  if not found then
+    return null;
+  end if;
+  if v_res.siguiente > v_res.hasta then
+    raise exception 'Se acabó el rango de la resolución de facturación. Un administrador debe registrar la nueva en Parámetros';
+  end if;
+  if (now() at time zone 'America/Bogota')::date > v_res.vigente_hasta then
+    raise exception 'La resolución de facturación está vencida. Un administrador debe registrar la nueva en Parámetros';
+  end if;
+  update public.resoluciones set siguiente = siguiente + 1 where id = v_res.id;
+  return v_res;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Cobro: formas de pago configurables, bonos, crédito y numeración
+-- ---------------------------------------------------------------------
+drop function if exists public.cobrar_pedido(bigint, integer, jsonb);
+create or replace function public.cobrar_pedido(p_pedido_id bigint, p_propina integer, p_pagos jsonb, p_tercero_id bigint default null)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_pedido public.pedidos;
+  v_caja_id bigint;
+  v_suma integer;
+  v_pago record;
+  v_forma public.formas_pago;
+  v_tercero public.terceros;
+  v_bono public.bonos;
+  v_credito integer := 0;
+  v_res public.resoluciones;
+  v_presentes integer;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'Solo caja puede cobrar';
+  end if;
+  v_caja_id := public._caja_abierta();
+
+  select * into v_pedido from public.pedidos where id = p_pedido_id for update;
+  if not found then
+    raise exception 'Pedido no encontrado';
+  end if;
+  if v_pedido.pagado or v_pedido.estado not in ('abierto', 'listo', 'en_camino') then
+    raise exception 'Este pedido no se puede cobrar';
+  end if;
+  if exists (select 1 from public.solicitudes where pedido_id = p_pedido_id and estado = 'pendiente') then
+    raise exception 'Hay solicitudes pendientes de aprobación en este pedido';
+  end if;
+  if not exists (select 1 from public.pedido_items where pedido_id = p_pedido_id and estado = 'activo') then
+    raise exception 'El pedido no tiene productos';
+  end if;
+  if p_propina is null or p_propina < 0 or p_propina > v_pedido.subtotal then
+    raise exception 'Propina inválida';
+  end if;
+  if p_tercero_id is not null then
+    select * into v_tercero from public.terceros where id = p_tercero_id and activo;
+    if not found then
+      raise exception 'El tercero no existe o está inactivo';
+    end if;
+  end if;
+
+  update public.pedidos set propina = p_propina, tercero_id = coalesce(p_tercero_id, tercero_id) where id = p_pedido_id;
+  perform public._recalcular(p_pedido_id);
+  select * into v_pedido from public.pedidos where id = p_pedido_id;
+
+  if p_pagos is null or jsonb_typeof(p_pagos) <> 'array' or jsonb_array_length(p_pagos) = 0 then
+    raise exception 'Registra al menos un pago';
+  end if;
+  select coalesce(sum((x ->> 'monto')::integer), 0) into v_suma from jsonb_array_elements(p_pagos) x;
+  if v_suma <> v_pedido.total then
+    raise exception 'Los pagos suman % y el total es %', v_suma, v_pedido.total;
+  end if;
+
+  for v_pago in
+    select * from jsonb_to_recordset(p_pagos) as x (metodo text, monto integer, referencia text)
+  loop
+    if v_pago.monto is null or v_pago.monto <= 0 then
+      raise exception 'Monto de pago inválido';
+    end if;
+    select * into v_forma from public.formas_pago where codigo = v_pago.metodo;
+    if not found or not v_forma.activo then
+      raise exception 'La forma de pago % no está activa', coalesce(v_pago.metodo, '');
+    end if;
+    if v_forma.pide_referencia and v_pago.metodo in ('bono', 'retencion') and length(trim(coalesce(v_pago.referencia, ''))) = 0 then
+      raise exception 'Escribe la referencia de %', v_forma.nombre;
+    end if;
+
+    if v_pago.metodo = 'bono' then
+      select * into v_bono from public.bonos where codigo = upper(trim(v_pago.referencia)) for update;
+      if not found or v_bono.estado <> 'activo' then
+        raise exception 'El bono % no existe o no está activo', upper(trim(v_pago.referencia));
+      end if;
+      if v_bono.vence is not null and v_bono.vence < (now() at time zone 'America/Bogota')::date then
+        raise exception 'El bono % está vencido', v_bono.codigo;
+      end if;
+      if v_bono.saldo < v_pago.monto then
+        raise exception 'El bono % solo tiene saldo de %', v_bono.codigo, v_bono.saldo;
+      end if;
+      update public.bonos
+      set saldo = saldo - v_pago.monto, estado = case when saldo - v_pago.monto = 0 then 'agotado' else 'activo' end
+      where id = v_bono.id;
+    elsif v_pago.metodo = 'credito' then
+      v_credito := v_credito + v_pago.monto;
+    end if;
+
+    insert into public.pagos (pedido_id, caja_id, metodo, monto, referencia, recibido_por)
+    values (p_pedido_id, v_caja_id, v_pago.metodo::public.metodo_pago, v_pago.monto,
+            nullif(upper(trim(coalesce(v_pago.referencia, ''))), ''), auth.uid());
+  end loop;
+
+  if v_credito > 0 then
+    if v_pedido.tercero_id is null then
+      raise exception 'Para cobrar a crédito elige el tercero';
+    end if;
+    select * into v_tercero from public.terceros where id = v_pedido.tercero_id;
+    if v_tercero.cupo_credito = 0 then
+      raise exception '% no tiene cupo de crédito. Asígnalo en Tablas principales, Terceros', v_tercero.nombre;
+    end if;
+    if public.saldo_credito(v_tercero.id) + v_credito > v_tercero.cupo_credito then
+      raise exception 'El crédito supera el cupo de %. Saldo actual %', v_tercero.nombre, public.saldo_credito(v_tercero.id);
+    end if;
+  end if;
+
+  v_res := public._siguiente_factura();
+
+  update public.pedidos
+  set pagado = true, estado = 'cerrado', cerrado_at = now(), cerrado_por = auth.uid(), caja_id = v_caja_id,
+      resolucion_id = v_res.id, factura_prefijo = v_res.prefijo, factura_numero = v_res.siguiente
+  where id = p_pedido_id;
+
+  select count(*) into v_presentes from public.asistencias a join public.trabajadores t on t.id = a.trabajador_id
+  where a.salida_at is null and t.participa_propinas and t.activo;
+
+  perform public._auditar('cobrar', p_pedido_id, jsonb_build_object(
+    'total', v_pedido.total, 'propina', p_propina, 'pagos', p_pagos, 'caja_id', v_caja_id,
+    'factura', coalesce(v_res.prefijo, '') || coalesce(v_res.siguiente::text, ''), 'presentes', v_presentes));
+
+  return jsonb_build_object(
+    'factura_prefijo', v_res.prefijo, 'factura_numero', v_res.siguiente, 'tipo_documento', v_res.tipo,
+    'resolucion', v_res.numero, 'total', v_pedido.total, 'propina', p_propina, 'presentes_propina', v_presentes);
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Precios por lista en los pedidos de Rappi y DiDi
+-- ---------------------------------------------------------------------
+create or replace function public._insertar_items(p_pedido_id bigint, p_items jsonb, p_comanda_id bigint)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_pedido public.pedidos;
+  v_it record;
+  v_prod public.productos;
+  v_base integer;
+  v_var text;
+  v_pct integer;
+  v_precio integer;
+  v_detalle jsonb := '[]';
+begin
+  select * into v_pedido from public.pedidos where id = p_pedido_id;
+
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'El pedido no tiene productos';
+  end if;
+  if jsonb_array_length(p_items) > 60 then
+    raise exception 'Demasiados productos en un solo envío';
+  end if;
+
+  for v_it in
+    select * from jsonb_to_recordset(p_items) as x (producto_id bigint, variante text, cantidad integer, notas text)
+  loop
+    select * into v_prod from public.productos where id = v_it.producto_id;
+    if not found or not v_prod.activo then
+      raise exception 'Un producto ya no está disponible';
+    end if;
+    if v_prod.agotado then
+      raise exception '% está agotado', v_prod.nombre;
+    end if;
+    if v_pedido.canal = 'app' and not v_prod.en_app then
+      raise exception '% no está disponible para domicilio', v_prod.nombre;
+    end if;
+    if v_it.cantidad is null or v_it.cantidad < 1 or v_it.cantidad > 99 then
+      raise exception 'Cantidad inválida para %', v_prod.nombre;
+    end if;
+
+    if v_it.variante = 'medio' then
+      if v_prod.precio_medio is null then
+        raise exception '% no se vende en medio rollo', v_prod.nombre;
+      end if;
+      v_base := public.precio_en_canal(v_prod.id, v_pedido.canal, true);
+      v_var := '1/2 Rollo';
+    else
+      v_base := public.precio_en_canal(v_prod.id, v_pedido.canal, false);
+      v_var := case when v_prod.precio_medio is not null then 'Entero' end;
+    end if;
+
+    v_pct := public._porcentaje_promo(v_prod.id, v_prod.categoria_id, v_pedido.canal);
+    v_precio := round(v_base * (100 - v_pct) / 100.0);
+
+    insert into public.pedido_items
+      (pedido_id, producto_id, comanda_id, nombre, variante, precio_unitario, precio_original, cantidad, notas, creado_por)
+    values
+      (p_pedido_id, v_prod.id, p_comanda_id, v_prod.nombre, v_var, v_precio, v_base, v_it.cantidad,
+       nullif(left(trim(coalesce(v_it.notas, '')), 200), ''), auth.uid());
+
+    v_detalle := v_detalle || jsonb_build_array(jsonb_build_object(
+      'nombre', v_prod.nombre,
+      'variante', v_var,
+      'cantidad', v_it.cantidad,
+      'notas', nullif(trim(coalesce(v_it.notas, '')), '')
+    ));
+  end loop;
+
+  return v_detalle;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Abrir mesa con los parámetros de órdenes de servicio
+-- ---------------------------------------------------------------------
+create or replace function public.abrir_pedido(
+  p_mesa_id bigint,
+  p_personas integer default null,
+  p_referencia text default null,
+  p_cliente_nombre text default null
+)
+returns bigint
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_mesa public.mesas;
+  v_id bigint;
+  v_canal public.canal_pedido;
+begin
+  if not public.es_staff() then
+    raise exception 'No autorizado';
+  end if;
+
+  select * into v_mesa from public.mesas where id = p_mesa_id and activo;
+  if not found then
+    raise exception 'Mesa no encontrada';
+  end if;
+
+  v_canal := case v_mesa.tipo
+    when 'mesa' then 'mesa'::public.canal_pedido
+    when 'rappi' then 'rappi'::public.canal_pedido
+    when 'didi' then 'didi'::public.canal_pedido
+    else 'llevar'::public.canal_pedido
+  end;
+
+  if v_mesa.tipo = 'mesa' then
+    select id into v_id from public.pedidos
+    where mesa_id = p_mesa_id and canal = 'mesa' and estado in ('abierto', 'listo');
+    if found then
+      return v_id;
+    end if;
+  end if;
+
+  if coalesce((public.parametro('ordenes', 'bloquear_sin_caja'))::boolean, false)
+     and not exists (select 1 from public.cajas where estado = 'abierta') then
+    raise exception 'La caja no está abierta. Pide a caja que haga la apertura';
+  end if;
+  if v_mesa.tipo = 'mesa' and coalesce((public.parametro('ordenes', 'exigir_personas'))::boolean, false)
+     and coalesce(p_personas, 0) < 1 then
+    raise exception 'Escribe cuántas personas hay en la mesa';
+  end if;
+
+  insert into public.pedidos
+    (canal, estado, tipo_entrega, mesa_id, mesero_id, personas, referencia_externa, cliente_nombre, creado_por)
+  values
+    (v_canal, 'abierto',
+     case when v_mesa.tipo = 'mesa' then 'mesa'::public.tipo_entrega else 'recoger'::public.tipo_entrega end,
+     p_mesa_id, auth.uid(), p_personas, nullif(trim(p_referencia), ''), nullif(trim(p_cliente_nombre), ''), auth.uid())
+  returning id into v_id;
+
+  perform public._auditar('abrir_pedido', v_id, jsonb_build_object('mesa', v_mesa.nombre, 'canal', v_canal));
+  return v_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Devoluciones. Caja las solicita y un administrador las aprueba
+-- ---------------------------------------------------------------------
+create table public.devoluciones (
+  id bigint generated always as identity primary key,
+  pedido_id bigint not null references public.pedidos (id),
+  items jsonb not null,
+  valor integer not null check (valor > 0),
+  motivo text not null,
+  forma_reembolso text not null check (forma_reembolso in ('efectivo', 'tarjeta', 'transferencia', 'nequi', 'qr', 'vale')),
+  estado text not null default 'pendiente' check (estado in ('pendiente', 'aprobada', 'rechazada')),
+  solicitado_por uuid not null references public.perfiles (id),
+  created_at timestamptz not null default now(),
+  resuelto_por uuid references public.perfiles (id),
+  resuelto_at timestamptz,
+  nota text,
+  movimiento_id bigint references public.movimientos_caja (id),
+  bono_id bigint references public.bonos (id)
+);
+create index on public.devoluciones (pedido_id);
+alter table public.devoluciones enable row level security;
+create policy "caja ve devoluciones" on public.devoluciones for select to authenticated using (public.puede_cobrar());
+revoke insert, update, delete on public.devoluciones from authenticated, anon;
+
+create or replace function public.resolver_devolucion(p_id bigint, p_aprobar boolean, p_nota text default null)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_dev public.devoluciones;
+  v_pedido public.pedidos;
+  v_mov public.movimientos_caja;
+  v_bono public.bonos;
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador aprueba devoluciones';
+  end if;
+  select * into v_dev from public.devoluciones where id = p_id for update;
+  if not found or v_dev.estado <> 'pendiente' then
+    raise exception 'Esta devolución ya fue resuelta';
+  end if;
+  select * into v_pedido from public.pedidos where id = v_dev.pedido_id for update;
+
+  if p_aprobar then
+    if v_pedido.devuelto + v_dev.valor > v_pedido.subtotal - v_pedido.descuento + v_pedido.costo_domicilio then
+      raise exception 'La devolución supera lo que se cobró';
+    end if;
+    if v_dev.forma_reembolso = 'vale' then
+      v_bono := public._crear_bono('vale', v_dev.valor, v_pedido.tercero_id, coalesce(v_pedido.cliente_nombre, 'Cliente'),
+        null, 'Saldo a favor por devolución de la orden ' || v_pedido.id, null);
+    else
+      v_mov := public._insertar_movimiento('devolucion', null, v_dev.valor, v_dev.forma_reembolso, v_pedido.tercero_id,
+        v_pedido.id, 'Devolución ' || v_dev.id || ': ' || v_dev.motivo);
+    end if;
+    update public.pedidos set devuelto = devuelto + v_dev.valor where id = v_pedido.id;
+  end if;
+
+  update public.devoluciones
+  set estado = case when p_aprobar then 'aprobada' else 'rechazada' end,
+      resuelto_por = auth.uid(), resuelto_at = now(), nota = nullif(trim(coalesce(p_nota, '')), ''),
+      movimiento_id = v_mov.id, bono_id = v_bono.id
+  where id = p_id;
+  perform public._auditar(case when p_aprobar then 'aprobar_devolucion' else 'rechazar_devolucion' end, v_pedido.id,
+    jsonb_build_object('devolucion_id', p_id, 'valor', v_dev.valor, 'forma', v_dev.forma_reembolso, 'vale', v_bono.codigo));
+end;
+$$;
+
+create or replace function public.solicitar_devolucion(p_pedido_id bigint, p_items jsonb, p_motivo text, p_forma_reembolso text)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_pedido public.pedidos;
+  v_it record;
+  v_item public.pedido_items;
+  v_ya integer;
+  v_valor integer := 0;
+  v_detalle jsonb := '[]';
+  v_id bigint;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'Solo caja registra devoluciones';
+  end if;
+  if length(trim(coalesce(p_motivo, ''))) < 4 then
+    raise exception 'Escribe el motivo de la devolución';
+  end if;
+  select * into v_pedido from public.pedidos where id = p_pedido_id;
+  if not found or v_pedido.estado <> 'cerrado' then
+    raise exception 'Solo se devuelven órdenes ya cobradas';
+  end if;
+  if p_items is null or jsonb_array_length(p_items) = 0 then
+    raise exception 'Elige qué se devuelve';
+  end if;
+
+  for v_it in select * from jsonb_to_recordset(p_items) as x (item_id bigint, cantidad integer) loop
+    select * into v_item from public.pedido_items where id = v_it.item_id and pedido_id = p_pedido_id and estado = 'activo';
+    if not found then
+      raise exception 'Un producto no pertenece a la orden';
+    end if;
+    select coalesce(sum((x ->> 'cantidad')::integer), 0) into v_ya
+    from public.devoluciones d, jsonb_array_elements(d.items) x
+    where d.pedido_id = p_pedido_id and d.estado <> 'rechazada' and (x ->> 'item_id')::bigint = v_item.id;
+    if v_it.cantidad is null or v_it.cantidad < 1 or v_it.cantidad > v_item.cantidad - v_ya then
+      raise exception 'Cantidad inválida para %', v_item.nombre;
+    end if;
+    v_valor := v_valor + v_item.precio_unitario * v_it.cantidad;
+    v_detalle := v_detalle || jsonb_build_array(jsonb_build_object(
+      'item_id', v_item.id, 'nombre', v_item.nombre, 'variante', v_item.variante, 'cantidad', v_it.cantidad,
+      'valor', v_item.precio_unitario * v_it.cantidad));
+  end loop;
+
+  insert into public.devoluciones (pedido_id, items, valor, motivo, forma_reembolso, solicitado_por)
+  values (p_pedido_id, v_detalle, v_valor, trim(p_motivo), p_forma_reembolso, auth.uid())
+  returning id into v_id;
+  perform public._auditar('solicitar_devolucion', p_pedido_id, jsonb_build_object('devolucion_id', v_id, 'valor', v_valor, 'items', v_detalle));
+
+  if public.es_admin() then
+    perform public.resolver_devolucion(v_id, true, 'Registrada por administración');
+  end if;
+  return (select to_jsonb(d) from public.devoluciones d where id = v_id);
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Cotizaciones y pedidos comerciales (encargos con fecha de entrega)
+-- ---------------------------------------------------------------------
+create table public.cotizaciones_venta (
+  id bigint generated always as identity primary key,
+  tercero_id bigint references public.terceros (id),
+  cliente_nombre text not null,
+  cliente_telefono text,
+  items jsonb not null,
+  subtotal integer not null,
+  validez_dias integer not null default 8 check (validez_dias between 1 and 90),
+  notas text,
+  estado text not null default 'cotizacion' check (estado in ('cotizacion', 'pedido', 'entregado', 'anulado')),
+  fecha_entrega timestamptz,
+  anticipo integer not null default 0,
+  bono_id bigint references public.bonos (id),
+  pedido_id bigint references public.pedidos (id),
+  creado_por uuid references public.perfiles (id),
+  created_at timestamptz not null default now()
+);
+alter table public.cotizaciones_venta enable row level security;
+create policy "caja ve cotizaciones" on public.cotizaciones_venta for select to authenticated using (public.puede_cobrar());
+revoke insert, update, delete on public.cotizaciones_venta from authenticated, anon;
+
+create or replace function public.guardar_cotizacion(
+  p_id bigint,
+  p_cliente_nombre text,
+  p_cliente_telefono text,
+  p_tercero_id bigint,
+  p_items jsonb,
+  p_validez_dias integer default 8,
+  p_notas text default null
+)
+returns bigint
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_it record;
+  v_prod public.productos;
+  v_precio integer;
+  v_items jsonb := '[]';
+  v_sub integer := 0;
+  v_id bigint;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  if length(trim(coalesce(p_cliente_nombre, ''))) < 2 then
+    raise exception 'Escribe el nombre del cliente';
+  end if;
+  if p_items is null or jsonb_array_length(p_items) = 0 then
+    raise exception 'Agrega al menos un producto';
+  end if;
+  for v_it in select * from jsonb_to_recordset(p_items) as x (producto_id bigint, variante text, cantidad integer) loop
+    select * into v_prod from public.productos where id = v_it.producto_id and activo;
+    if not found then
+      raise exception 'Un producto ya no está disponible';
+    end if;
+    if v_it.cantidad is null or v_it.cantidad < 1 or v_it.cantidad > 999 then
+      raise exception 'Cantidad inválida para %', v_prod.nombre;
+    end if;
+    v_precio := case when v_it.variante = 'medio' then coalesce(v_prod.precio_medio, v_prod.precio) else v_prod.precio end;
+    v_sub := v_sub + v_precio * v_it.cantidad;
+    v_items := v_items || jsonb_build_array(jsonb_build_object(
+      'producto_id', v_prod.id, 'nombre', v_prod.nombre,
+      'variante', case when v_it.variante = 'medio' and v_prod.precio_medio is not null then 'medio' else 'entero' end,
+      'precio', v_precio, 'cantidad', v_it.cantidad));
+  end loop;
+
+  if p_id is null then
+    insert into public.cotizaciones_venta (tercero_id, cliente_nombre, cliente_telefono, items, subtotal, validez_dias, notas, creado_por)
+    values (p_tercero_id, trim(p_cliente_nombre), nullif(trim(coalesce(p_cliente_telefono, '')), ''), v_items, v_sub,
+            coalesce(p_validez_dias, 8), nullif(trim(coalesce(p_notas, '')), ''), auth.uid())
+    returning id into v_id;
+  else
+    update public.cotizaciones_venta
+    set tercero_id = p_tercero_id, cliente_nombre = trim(p_cliente_nombre),
+        cliente_telefono = nullif(trim(coalesce(p_cliente_telefono, '')), ''), items = v_items, subtotal = v_sub,
+        validez_dias = coalesce(p_validez_dias, 8), notas = nullif(trim(coalesce(p_notas, '')), '')
+    where id = p_id and estado = 'cotizacion'
+    returning id into v_id;
+    if v_id is null then
+      raise exception 'Solo se editan cotizaciones que no se han convertido en pedido';
+    end if;
+  end if;
+  perform public._auditar('guardar_cotizacion', null, jsonb_build_object('cotizacion_id', v_id, 'subtotal', v_sub));
+  return v_id;
+end;
+$$;
+
+create or replace function public.convertir_en_pedido_comercial(p_id bigint, p_fecha_entrega timestamptz, p_anticipo integer default 0, p_forma_pago text default 'efectivo')
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_cot public.cotizaciones_venta;
+  v_bono jsonb;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  select * into v_cot from public.cotizaciones_venta where id = p_id for update;
+  if not found or v_cot.estado <> 'cotizacion' then
+    raise exception 'Esta cotización ya no se puede convertir';
+  end if;
+  if p_fecha_entrega is null or p_fecha_entrega < now() - interval '1 hour' then
+    raise exception 'Escribe una fecha de entrega futura';
+  end if;
+  if coalesce(p_anticipo, 0) < 0 or coalesce(p_anticipo, 0) > v_cot.subtotal then
+    raise exception 'El anticipo no puede superar el valor del pedido';
+  end if;
+  if coalesce(p_anticipo, 0) > 0 then
+    v_bono := public.emitir_bono('vale', p_anticipo, p_forma_pago, v_cot.cliente_nombre, v_cot.tercero_id, null,
+      'Anticipo del pedido comercial ' || v_cot.id);
+  end if;
+  update public.cotizaciones_venta
+  set estado = 'pedido', fecha_entrega = p_fecha_entrega, anticipo = coalesce(p_anticipo, 0), bono_id = (v_bono ->> 'id')::bigint
+  where id = p_id;
+  perform public._auditar('pedido_comercial', null, jsonb_build_object('cotizacion_id', p_id, 'entrega', p_fecha_entrega, 'anticipo', p_anticipo));
+  return jsonb_build_object('id', p_id, 'vale', v_bono ->> 'codigo');
+end;
+$$;
+
+-- Al llegar la fecha, la cotización se vuelve una orden normal para
+-- cocina y se cobra con el vale del anticipo
+create or replace function public.abrir_orden_de_cotizacion(p_id bigint)
+returns bigint
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_cot public.cotizaciones_venta;
+  v_mesa bigint;
+  v_pedido bigint;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  select * into v_cot from public.cotizaciones_venta where id = p_id for update;
+  if not found or v_cot.estado not in ('cotizacion', 'pedido') then
+    raise exception 'Esta cotización ya se entregó o está anulada';
+  end if;
+  select id into v_mesa from public.mesas where tipo = 'llevar' and activo order by orden limit 1;
+  if v_mesa is null then
+    raise exception 'Falta la mesa Para llevar en el salón';
+  end if;
+  v_pedido := public.abrir_pedido(v_mesa, null, 'COT-' || v_cot.id, v_cot.cliente_nombre);
+  perform public.enviar_a_cocina(v_pedido, (
+    select jsonb_agg(jsonb_build_object('producto_id', x ->> 'producto_id', 'variante', x ->> 'variante', 'cantidad', x ->> 'cantidad'))
+    from jsonb_array_elements(v_cot.items) x));
+  update public.pedidos set tercero_id = v_cot.tercero_id, cliente_telefono = v_cot.cliente_telefono where id = v_pedido;
+  update public.cotizaciones_venta set estado = 'entregado', pedido_id = v_pedido where id = p_id;
+  return v_pedido;
+end;
+$$;
+
+create or replace function public.anular_cotizacion(p_id bigint)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  update public.cotizaciones_venta set estado = 'anulado' where id = p_id and estado = 'cotizacion';
+  if not found then
+    raise exception 'Solo se anulan cotizaciones que no se han convertido. Si tiene anticipo, anula el vale';
+  end if;
+  perform public._auditar('anular_cotizacion', null, jsonb_build_object('cotizacion_id', p_id));
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Apertura y cierre de caja con conteo por denominación y declaración
+-- por forma de pago
+-- ---------------------------------------------------------------------
+drop function if exists public.abrir_caja(integer);
+create or replace function public.abrir_caja(p_base integer, p_conteo jsonb default null)
+returns bigint
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_id bigint;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  if exists (select 1 from public.cajas where estado = 'abierta') then
+    raise exception 'Ya hay una caja abierta';
+  end if;
+  if p_base is null or p_base < 0 then
+    raise exception 'Base inválida';
+  end if;
+  insert into public.cajas (abierta_por, base_inicial, conteo_apertura) values (auth.uid(), p_base, p_conteo) returning id into v_id;
+  perform public._auditar('abrir_caja', null, jsonb_build_object('caja_id', v_id, 'base', p_base));
+  return v_id;
+end;
+$$;
+
+drop function if exists public.cerrar_caja(integer, text);
+create or replace function public.cerrar_caja(
+  p_efectivo_contado integer,
+  p_notas text default null,
+  p_conteo jsonb default null,
+  p_declarado jsonb default null
+)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_caja public.cajas;
+  v_resumen jsonb;
+  v_esperado integer;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  if p_efectivo_contado is null or p_efectivo_contado < 0 then
+    raise exception 'Escribe el efectivo contado';
+  end if;
+
+  select * into v_caja from public.cajas where estado = 'abierta' for update;
+  if not found then
+    raise exception 'No hay una caja abierta';
+  end if;
+
+  v_esperado := public._efectivo_caja(v_caja.id);
+
+  select jsonb_build_object(
+    'por_metodo', coalesce((
+      select jsonb_object_agg(metodo, total) from (
+        select metodo, sum(monto) as total from public.pagos where caja_id = v_caja.id group by metodo
+      ) m), '{}'),
+    'pedidos', (select count(*) from public.pedidos where caja_id = v_caja.id),
+    'ventas', (select coalesce(sum(subtotal - descuento), 0) from public.pedidos where caja_id = v_caja.id),
+    'domicilios', (select coalesce(sum(costo_domicilio), 0) from public.pedidos where caja_id = v_caja.id),
+    'propinas', (select coalesce(sum(propina), 0) from public.pedidos where caja_id = v_caja.id),
+    'descuentos', (select coalesce(sum(descuento), 0) from public.pedidos where caja_id = v_caja.id),
+    'total_recaudado', (select coalesce(sum(monto), 0) from public.pagos where caja_id = v_caja.id),
+    'factura_desde', (select coalesce(factura_prefijo, '') || factura_numero from public.pedidos
+                      where caja_id = v_caja.id and factura_numero is not null order by factura_numero limit 1),
+    'factura_hasta', (select coalesce(factura_prefijo, '') || factura_numero from public.pedidos
+                      where caja_id = v_caja.id and factura_numero is not null order by factura_numero desc limit 1),
+    'facturas', (select count(*) from public.pedidos where caja_id = v_caja.id and factura_numero is not null),
+    'ingresos', (select coalesce(sum(valor), 0) from public.movimientos_caja where caja_id = v_caja.id and tipo = 'ingreso' and not anulado),
+    'egresos', (select coalesce(sum(valor), 0) from public.movimientos_caja where caja_id = v_caja.id and tipo = 'egreso' and not anulado),
+    'ingresos_efectivo', (select coalesce(sum(valor), 0) from public.movimientos_caja where caja_id = v_caja.id and tipo = 'ingreso' and not anulado and forma_pago = 'efectivo'),
+    'egresos_efectivo', (select coalesce(sum(valor), 0) from public.movimientos_caja where caja_id = v_caja.id and tipo = 'egreso' and not anulado and forma_pago = 'efectivo'),
+    'movimientos', coalesce((
+      select jsonb_agg(jsonb_build_object('tipo', m.tipo, 'numero', m.numero, 'concepto', c.nombre, 'tercero', t.nombre,
+        'pedido_id', m.pedido_id, 'valor', m.valor, 'forma_pago', m.forma_pago, 'descripcion', m.descripcion) order by m.id)
+      from public.movimientos_caja m join public.conceptos_caja c on c.id = m.concepto_id
+      left join public.terceros t on t.id = m.tercero_id
+      where m.caja_id = v_caja.id and not m.anulado), '[]'),
+    'propinas_por_mesero', coalesce((
+      select jsonb_agg(jsonb_build_object('mesero', coalesce(pe.nombre, 'Sin mesero'), 'propina', t.propina, 'pedidos', t.pedidos))
+      from (
+        select mesero_id, sum(propina) as propina, count(*) as pedidos
+        from public.pedidos where caja_id = v_caja.id group by mesero_id
+      ) t left join public.perfiles pe on pe.id = t.mesero_id), '[]'),
+    'items_anulados', (
+      select count(*) from public.pedido_items where anulado_at between v_caja.abierta_at and now()),
+    'valor_anulado', (
+      select coalesce(sum(precio_unitario * cantidad), 0) from public.pedido_items where anulado_at between v_caja.abierta_at and now()),
+    'pedidos_abiertos', (
+      select count(*) from public.pedidos where estado in ('pendiente', 'abierto', 'listo', 'en_camino')),
+    'valor_abierto', (
+      select coalesce(sum(subtotal - descuento), 0) from public.pedidos where estado in ('pendiente', 'abierto', 'listo', 'en_camino')),
+    'devoluciones', (
+      select coalesce(sum(valor), 0) from public.devoluciones where estado = 'aprobada' and resuelto_at between v_caja.abierta_at and now())
+  ) into v_resumen;
+
+  update public.cajas
+  set estado = 'cerrada',
+      cerrada_por = auth.uid(),
+      cerrada_at = now(),
+      efectivo_esperado = v_esperado,
+      efectivo_contado = p_efectivo_contado,
+      diferencia = p_efectivo_contado - v_esperado,
+      resumen = v_resumen,
+      conteo_cierre = p_conteo,
+      declarado = p_declarado,
+      notas = nullif(trim(coalesce(p_notas, '')), '')
+  where id = v_caja.id;
+
+  -- Nadie queda marcado en el restaurante después del cierre
+  update public.asistencias set salida_at = now(), salida_automatica = true, cerrado_por = auth.uid()
+  where salida_at is null;
+
+  perform public._auditar('cerrar_caja', null, jsonb_build_object(
+    'caja_id', v_caja.id, 'esperado', v_esperado, 'contado', p_efectivo_contado,
+    'diferencia', p_efectivo_contado - v_esperado));
+
+  return (select to_jsonb(c) from public.cajas c where id = v_caja.id);
+end;
+$$;
+
+-- Tablero del dueño con el efectivo real del cajón
+create or replace function public.en_vivo()
+returns jsonb
+language sql stable security definer
+set search_path = public
+as $$
+  select case when not public.es_admin() then null else jsonb_build_object(
+    'mesas_ocupadas', (select count(*) from public.pedidos where canal = 'mesa' and estado in ('abierto', 'listo')),
+    'mesas_total', (select count(*) from public.mesas where tipo = 'mesa' and activo),
+    'pedidos_abiertos', (select count(*) from public.pedidos where estado in ('abierto', 'listo', 'en_camino')),
+    'pedidos_app_pendientes', (select count(*) from public.pedidos where estado = 'pendiente'),
+    'valor_en_mesas', (select coalesce(sum(subtotal - descuento), 0) from public.pedidos where estado in ('abierto', 'listo', 'en_camino')),
+    'solicitudes_pendientes', (select count(*) from public.solicitudes where estado = 'pendiente')
+      + (select count(*) from public.devoluciones where estado = 'pendiente'),
+    'caja', (
+      select jsonb_build_object('id', c.id, 'abierta_at', c.abierta_at, 'base', c.base_inicial, 'abierta_por', pe.nombre,
+        'efectivo', public._efectivo_caja(c.id),
+        'recaudado', coalesce((select sum(monto) from public.pagos where caja_id = c.id), 0))
+      from public.cajas c left join public.perfiles pe on pe.id = c.abierta_por
+      where c.estado = 'abierta'
+    )
+  ) end
+$$;
+
+-- ===== supabase/migrations/20261206000011_presencia_propinas.sql =====
+-- =====================================================================
+-- IKIGAI · Presencia en el restaurante y reparto de propinas
+-- Cada trabajador marca entrada y salida con su clave de 4 dígitos.
+-- Cada propina se reparte entre quienes estaban en el restaurante en el
+-- momento en que se cobró, según el peso de cada uno (1 por defecto,
+-- es decir, partes iguales)
+-- =====================================================================
+
+create table public.trabajadores (
+  id bigint generated always as identity primary key,
+  nombre text not null check (length(trim(nombre)) >= 2),
+  cargo text not null default 'Mesero',
+  perfil_id uuid unique references public.perfiles (id),
+  participa_propinas boolean not null default true,
+  peso numeric(4, 2) not null default 1 check (peso > 0 and peso <= 10),
+  activo boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Las claves van aparte y nadie las puede leer desde el navegador
+create table public.trabajadores_clave (
+  trabajador_id bigint primary key references public.trabajadores (id) on delete cascade,
+  sal text not null,
+  hash text not null
+);
+
+create table public.asistencias (
+  id bigint generated always as identity primary key,
+  trabajador_id bigint not null references public.trabajadores (id),
+  entrada_at timestamptz not null default now(),
+  salida_at timestamptz,
+  registrado_por uuid references public.perfiles (id),
+  cerrado_por uuid references public.perfiles (id),
+  salida_automatica boolean not null default false,
+  corregida boolean not null default false,
+  notas text,
+  check (salida_at is null or salida_at >= entrada_at)
+);
+create unique index una_asistencia_abierta on public.asistencias (trabajador_id) where salida_at is null;
+create index on public.asistencias (entrada_at);
+
+alter table public.trabajadores enable row level security;
+alter table public.trabajadores_clave enable row level security;
+alter table public.asistencias enable row level security;
+create policy "personal lee" on public.trabajadores for select to authenticated using (public.es_staff());
+create policy "personal lee" on public.asistencias for select to authenticated using (public.es_staff());
+revoke insert, update, delete on public.trabajadores, public.asistencias from authenticated, anon;
+revoke all on public.trabajadores_clave from authenticated, anon;
+
+create or replace function public._hash_clave(p_sal text, p_clave text)
+returns text
+language sql immutable
+as $$ select encode(sha256(convert_to(p_sal || ':' || p_clave, 'UTF8')), 'hex') $$;
+
+create or replace function public.guardar_trabajador(
+  p_id bigint,
+  p_nombre text,
+  p_cargo text,
+  p_perfil_id uuid default null,
+  p_participa boolean default true,
+  p_peso numeric default 1,
+  p_activo boolean default true,
+  p_clave text default null
+)
+returns bigint
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_id bigint;
+  v_sal text;
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador gestiona trabajadores';
+  end if;
+  if p_clave is not null and p_clave !~ '^[0-9]{4,6}$' then
+    raise exception 'La clave debe tener de 4 a 6 números';
+  end if;
+  if p_id is null then
+    if p_clave is null then
+      raise exception 'Asigna una clave de 4 números para marcar entrada y salida';
+    end if;
+    insert into public.trabajadores (nombre, cargo, perfil_id, participa_propinas, peso, activo)
+    values (trim(p_nombre), coalesce(nullif(trim(p_cargo), ''), 'Mesero'), p_perfil_id, coalesce(p_participa, true),
+            coalesce(p_peso, 1), coalesce(p_activo, true))
+    returning id into v_id;
+  else
+    update public.trabajadores
+    set nombre = trim(p_nombre), cargo = coalesce(nullif(trim(p_cargo), ''), cargo), perfil_id = p_perfil_id,
+        participa_propinas = coalesce(p_participa, participa_propinas), peso = coalesce(p_peso, peso), activo = coalesce(p_activo, activo)
+    where id = p_id
+    returning id into v_id;
+    if v_id is null then
+      raise exception 'Trabajador no encontrado';
+    end if;
+  end if;
+  if p_clave is not null then
+    v_sal := md5(random()::text || clock_timestamp()::text);
+    insert into public.trabajadores_clave (trabajador_id, sal, hash) values (v_id, v_sal, public._hash_clave(v_sal, p_clave))
+    on conflict (trabajador_id) do update set sal = excluded.sal, hash = excluded.hash;
+  end if;
+  perform public._auditar('guardar_trabajador', null, jsonb_build_object('trabajador_id', v_id, 'nombre', p_nombre,
+    'cargo', p_cargo, 'participa', p_participa, 'peso', p_peso, 'activo', p_activo, 'cambio_clave', p_clave is not null));
+  return v_id;
+end;
+$$;
+
+-- Marca entrada si está afuera o salida si está adentro. El trabajador
+-- que tiene usuario en el sistema puede marcarse desde su sesión
+create or replace function public.marcar_asistencia(p_trabajador_id bigint, p_clave text default null)
+returns jsonb
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_t public.trabajadores;
+  v_c public.trabajadores_clave;
+  v_abierta public.asistencias;
+  v_intentos integer;
+begin
+  if not public.es_staff() then
+    raise exception 'No autorizado';
+  end if;
+  select * into v_t from public.trabajadores where id = p_trabajador_id and activo;
+  if not found then
+    raise exception 'Trabajador no encontrado';
+  end if;
+
+  if v_t.perfil_id is distinct from auth.uid() then
+    select count(*) into v_intentos from public.auditoria
+    where accion = 'clave_presencia_errada' and created_at > now() - interval '10 minutes'
+      and (detalle ->> 'trabajador_id')::bigint = p_trabajador_id;
+    if v_intentos >= 5 then
+      raise exception 'Demasiados intentos. Espera 10 minutos o pide ayuda a un administrador';
+    end if;
+    select * into v_c from public.trabajadores_clave where trabajador_id = p_trabajador_id;
+    if not found or public._hash_clave(v_c.sal, coalesce(p_clave, '')) <> v_c.hash then
+      perform public._auditar('clave_presencia_errada', null, jsonb_build_object('trabajador_id', p_trabajador_id));
+      return jsonb_build_object('error', 'Clave incorrecta');
+    end if;
+  end if;
+
+  select * into v_abierta from public.asistencias where trabajador_id = p_trabajador_id and salida_at is null for update;
+  if found then
+    update public.asistencias set salida_at = now(), cerrado_por = auth.uid() where id = v_abierta.id;
+    perform public._auditar('marcar_salida', null, jsonb_build_object('trabajador_id', p_trabajador_id, 'nombre', v_t.nombre));
+    return jsonb_build_object('accion', 'salida', 'nombre', v_t.nombre, 'hora', now(), 'entrada', v_abierta.entrada_at);
+  end if;
+  insert into public.asistencias (trabajador_id, registrado_por) values (p_trabajador_id, auth.uid());
+  perform public._auditar('marcar_entrada', null, jsonb_build_object('trabajador_id', p_trabajador_id, 'nombre', v_t.nombre));
+  return jsonb_build_object('accion', 'entrada', 'nombre', v_t.nombre, 'hora', now());
+end;
+$$;
+
+-- Correcciones de administración. Quedan marcadas y en la auditoría
+create or replace function public.corregir_asistencia(
+  p_id bigint,
+  p_trabajador_id bigint,
+  p_entrada timestamptz,
+  p_salida timestamptz,
+  p_motivo text
+)
+returns bigint
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_antes public.asistencias;
+  v_id bigint;
+begin
+  if not public.es_admin() then
+    raise exception 'Solo un administrador corrige la presencia';
+  end if;
+  if length(trim(coalesce(p_motivo, ''))) < 4 then
+    raise exception 'Escribe el motivo de la corrección';
+  end if;
+  if p_entrada is null or (p_salida is not null and p_salida < p_entrada) then
+    raise exception 'Revisa las horas de entrada y salida';
+  end if;
+  if p_id is null then
+    insert into public.asistencias (trabajador_id, entrada_at, salida_at, registrado_por, corregida, notas)
+    values (p_trabajador_id, p_entrada, p_salida, auth.uid(), true, trim(p_motivo))
+    returning id into v_id;
+  else
+    select * into v_antes from public.asistencias where id = p_id for update;
+    update public.asistencias
+    set entrada_at = p_entrada, salida_at = p_salida, corregida = true,
+        notas = trim(coalesce(notas || '. ', '') || trim(p_motivo))
+    where id = p_id
+    returning id into v_id;
+  end if;
+  perform public._auditar('corregir_asistencia', null, jsonb_build_object('asistencia_id', v_id, 'trabajador_id', p_trabajador_id,
+    'antes', to_jsonb(v_antes), 'entrada', p_entrada, 'salida', p_salida, 'motivo', p_motivo));
+  return v_id;
+end;
+$$;
+
+-- Reparto de las propinas cobradas en un rango
+create or replace function public.reparto_propinas(p_desde timestamptz, p_hasta timestamptz)
+returns jsonb
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  v_res jsonb;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+
+  with propinas as (
+    select p.id as pedido_id, p.cerrado_at, p.propina, p.factura_prefijo, p.factura_numero, m.nombre as mesa
+    from public.pedidos p left join public.mesas m on m.id = p.mesa_id
+    where p.estado = 'cerrado' and p.propina > 0 and p.cerrado_at >= p_desde and p.cerrado_at < p_hasta
+  ),
+  presentes as (
+    select pr.pedido_id, t.id as trabajador_id, t.nombre, t.peso
+    from propinas pr
+    join public.asistencias a on a.entrada_at <= pr.cerrado_at and coalesce(a.salida_at, now()) >= pr.cerrado_at
+    join public.trabajadores t on t.id = a.trabajador_id and t.participa_propinas
+  ),
+  pesos as (
+    select pedido_id, sum(peso) as total_peso, count(*) as personas from presentes group by pedido_id
+  ),
+  partes as (
+    select pr.pedido_id, pr.trabajador_id, pr.nombre,
+           round(p.propina * pr.peso / ps.total_peso)::integer as parte
+    from presentes pr join propinas p on p.pedido_id = pr.pedido_id join pesos ps on ps.pedido_id = pr.pedido_id
+  ),
+  horas as (
+    select a.trabajador_id,
+           sum(extract(epoch from (least(coalesce(a.salida_at, now()), p_hasta) - greatest(a.entrada_at, p_desde))) / 3600.0) as horas,
+           count(*) as turnos
+    from public.asistencias a
+    where a.entrada_at < p_hasta and coalesce(a.salida_at, now()) > p_desde
+    group by a.trabajador_id
+  )
+  select jsonb_build_object(
+    'total', (select coalesce(sum(propina), 0) from propinas),
+    'repartido', (select coalesce(sum(parte), 0) from partes),
+    'sin_repartir', (select coalesce(sum(propina), 0) from propinas where pedido_id not in (select pedido_id from pesos)),
+    'trabajadores', coalesce((
+      select jsonb_agg(x order by (x ->> 'propinas')::numeric desc) from (
+        select jsonb_build_object(
+          'trabajador_id', t.id, 'nombre', t.nombre, 'cargo', t.cargo, 'peso', t.peso,
+          'propinas', coalesce((select sum(parte) from partes where trabajador_id = t.id), 0),
+          'propinas_compartidas', (select count(*) from partes where trabajador_id = t.id),
+          'horas', round(coalesce(h.horas, 0)::numeric, 1), 'turnos', coalesce(h.turnos, 0)) x
+        from public.trabajadores t left join horas h on h.trabajador_id = t.id
+        where t.id in (select trabajador_id from horas) or t.id in (select trabajador_id from partes)
+      ) y), '[]'),
+    'detalle', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'pedido_id', p.pedido_id, 'hora', p.cerrado_at, 'mesa', p.mesa, 'propina', p.propina,
+        'factura', coalesce(p.factura_prefijo, '') || coalesce(p.factura_numero::text, ''),
+        'personas', coalesce(ps.personas, 0),
+        'presentes', coalesce((select string_agg(nombre, ', ' order by nombre) from presentes where pedido_id = p.pedido_id), 'Nadie marcado'),
+        'por_persona', case when ps.personas > 0 then round(p.propina / ps.personas) end) order by p.cerrado_at)
+      from propinas p left join pesos ps on ps.pedido_id = p.pedido_id), '[]')
+  ) into v_res;
+  return v_res;
+end;
+$$;
+
+-- Los meseros con usuario quedan como trabajadores. Sin clave todavía:
+-- se marcan desde su propia sesión o un administrador les asigna una
+insert into public.trabajadores (nombre, cargo, perfil_id)
+select nombre, case rol when 'mesero' then 'Mesero' when 'cajero' then 'Cajero' else 'Administración' end, id
+from public.perfiles where rol in ('mesero', 'cajero');
+
+-- Cada mesero o cajero nuevo queda también como trabajador
+create or replace function public._crear_trabajador_de_perfil()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if new.rol in ('mesero', 'cajero') and not exists (select 1 from public.trabajadores where perfil_id = new.id) then
+    insert into public.trabajadores (nombre, cargo, perfil_id)
+    values (coalesce(nullif(trim(new.nombre), ''), 'Sin nombre'), case new.rol when 'mesero' then 'Mesero' else 'Cajero' end, new.id);
+  end if;
+  return new;
+end;
+$$;
+create trigger crear_trabajador after insert or update of rol on public.perfiles
+for each row execute function public._crear_trabajador_de_perfil();
+
+-- ===== supabase/migrations/20261206000012_informes.sql =====
+-- =====================================================================
+-- IKIGAI · Informes de caja
+-- Un solo punto de entrada: informe(tipo, desde, hasta, filtros)
+-- devuelve las filas del informe. Los nombres de columnas y totales se
+-- definen en src/lib/informes.ts. Las ventas cuentan por la fecha de
+-- cobro. Los filtros posibles: categoria_id, metodo, canal, mesero_id,
+-- tercero_id, tipo, top, orden
+-- =====================================================================
+
+create or replace function public._cobrados(p_desde timestamptz, p_hasta timestamptz)
+returns setof public.pedidos
+language sql stable security definer
+set search_path = public
+as $$
+  select * from public.pedidos where estado = 'cerrado' and cerrado_at >= p_desde and cerrado_at < p_hasta
+$$;
+
+create or replace function public.informe(p_tipo text, p_desde timestamptz, p_hasta timestamptz, p_filtros jsonb default '{}')
+returns jsonb
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  f jsonb := coalesce(p_filtros, '{}');
+  v_imp numeric;
+  v_top integer := nullif(f ->> 'top', '')::integer;
+  v_desc boolean := coalesce(f ->> 'orden', 'mayor') <> 'menor';
+  v_cat bigint := nullif(f ->> 'categoria_id', '')::bigint;
+  v_ter bigint := nullif(f ->> 'tercero_id', '')::bigint;
+  v_mes uuid := nullif(f ->> 'mesero_id', '')::uuid;
+  v_met text := nullif(f ->> 'metodo', '');
+  v_can text := nullif(f ->> 'canal', '');
+  v_tip text := nullif(f ->> 'tipo', '');
+  v jsonb;
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  if p_tipo in ('perdidas_ganancias', 'utilidad_producto') and not public.es_admin() then
+    raise exception 'Este informe es solo para administración';
+  end if;
+  select impuesto_consumo into v_imp from public.configuracion where id = 1;
+
+  -- Estado de cuenta de cartera
+  if p_tipo = 'cartera' then
+    if v_ter is not null then
+      with mov as (
+        select p.cerrado_at as fecha, 'Factura ' || coalesce(p.factura_prefijo, '') || coalesce(p.factura_numero::text, p.id::text) as documento,
+               'Consumo a crédito, orden ' || p.id as descripcion, pg.monto as cargo, 0 as abono
+        from public.pagos pg join public.pedidos p on p.id = pg.pedido_id
+        where p.tercero_id = v_ter and pg.metodo::text = 'credito' and p.estado = 'cerrado' and p.cerrado_at < p_hasta
+        union all
+        select m.created_at, 'Ingreso I-' || m.numero, coalesce(m.descripcion, 'Abono'), 0, m.valor
+        from public.movimientos_caja m join public.conceptos_caja c on c.id = m.concepto_id
+        where m.tercero_id = v_ter and c.sistema = 'abono_credito' and not m.anulado and m.created_at < p_hasta
+      )
+      select coalesce(jsonb_agg(jsonb_build_object('fecha', fecha, 'documento', documento, 'descripcion', descripcion,
+        'cargo', cargo, 'abono', abono, 'saldo', saldo) order by fecha), '[]') into v
+      from (select *, sum(cargo - abono) over (order by fecha rows unbounded preceding) as saldo from mov) x;
+      return v;
+    end if;
+    select coalesce(jsonb_agg(x order by (x ->> 'saldo')::numeric desc), '[]') into v from (
+      select jsonb_build_object('tercero', t.nombre, 'documento', t.documento, 'cupo', t.cupo_credito,
+        'cargos', coalesce(c.cargos, 0), 'abonos', coalesce(a.abonos, 0),
+        'saldo', coalesce(c.cargos, 0) - coalesce(a.abonos, 0), 'tercero_id', t.id) x
+      from public.terceros t
+      left join (select p.tercero_id, sum(pg.monto) as cargos from public.pagos pg join public.pedidos p on p.id = pg.pedido_id
+                 where pg.metodo::text = 'credito' and p.estado = 'cerrado' and p.cerrado_at < p_hasta group by p.tercero_id) c on c.tercero_id = t.id
+      left join (select m.tercero_id, sum(m.valor) as abonos from public.movimientos_caja m join public.conceptos_caja cc on cc.id = m.concepto_id
+                 where cc.sistema = 'abono_credito' and not m.anulado and m.created_at < p_hasta group by m.tercero_id) a on a.tercero_id = t.id
+      where c.cargos is not null or a.abonos is not null or t.cupo_credito > 0
+    ) y;
+    return v;
+  end if;
+
+  -- Cortes de crédito: saldo anterior, movimiento del periodo y saldo al corte
+  if p_tipo = 'cortes_credito' then
+    with cargos as (
+      select p.tercero_id, pg.monto, p.cerrado_at as fecha from public.pagos pg join public.pedidos p on p.id = pg.pedido_id
+      where pg.metodo::text = 'credito' and p.estado = 'cerrado' and p.cerrado_at < p_hasta
+    ), abonos as (
+      select m.tercero_id, m.valor as monto, m.created_at as fecha from public.movimientos_caja m join public.conceptos_caja c on c.id = m.concepto_id
+      where c.sistema = 'abono_credito' and not m.anulado and m.created_at < p_hasta
+    )
+    select coalesce(jsonb_agg(x order by x ->> 'tercero'), '[]') into v from (
+      select jsonb_build_object('tercero', t.nombre, 'documento', t.documento,
+        'saldo_anterior', coalesce((select sum(monto) from cargos where tercero_id = t.id and fecha < p_desde), 0)
+                        - coalesce((select sum(monto) from abonos where tercero_id = t.id and fecha < p_desde), 0),
+        'cargos', coalesce((select sum(monto) from cargos where tercero_id = t.id and fecha >= p_desde), 0),
+        'abonos', coalesce((select sum(monto) from abonos where tercero_id = t.id and fecha >= p_desde), 0),
+        'saldo_corte', coalesce((select sum(monto) from cargos where tercero_id = t.id), 0)
+                     - coalesce((select sum(monto) from abonos where tercero_id = t.id), 0)) x
+      from public.terceros t
+      where t.id in (select tercero_id from cargos union select tercero_id from abonos)
+        and (v_ter is null or t.id = v_ter)
+    ) y;
+    return v;
+  end if;
+
+  -- Documentos de caja
+  if p_tipo = 'documentos_caja' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'numero', case when m.tipo = 'ingreso' then 'I-' else 'E-' end || m.numero,
+      'fecha', m.created_at, 'tipo', initcap(m.tipo), 'concepto', c.nombre, 'tercero', t.nombre, 'orden', m.pedido_id,
+      'forma_pago', fp.nombre, 'valor', m.valor, 'descripcion', m.descripcion, 'usuario', pe.nombre,
+      'caja', m.caja_id, 'estado', case when m.anulado then 'Anulado: ' || coalesce(m.motivo_anulacion, '') else 'Vigente' end,
+      'id', m.id) order by m.created_at), '[]') into v
+    from public.movimientos_caja m
+    join public.conceptos_caja c on c.id = m.concepto_id
+    join public.formas_pago fp on fp.codigo = m.forma_pago
+    left join public.terceros t on t.id = m.tercero_id
+    left join public.perfiles pe on pe.id = m.creado_por
+    where m.created_at >= p_desde and m.created_at < p_hasta
+      and (v_tip is null or m.tipo = v_tip) and (v_ter is null or m.tercero_id = v_ter);
+    return v;
+  end if;
+
+  -- Ingresos y egresos por concepto
+  if p_tipo = 'ingresos_egresos' then
+    select coalesce(jsonb_agg(x order by x ->> 'tipo' desc, (x ->> 'valor')::numeric desc), '[]') into v from (
+      select jsonb_build_object('tipo', initcap(m.tipo), 'concepto', c.nombre, 'documentos', count(*), 'valor', sum(m.valor),
+        'efectivo', sum(m.valor) filter (where m.forma_pago = 'efectivo'),
+        'otros_medios', coalesce(sum(m.valor) filter (where m.forma_pago <> 'efectivo'), 0),
+        'es_gasto', case when c.es_gasto then 'Sí' else 'No' end) x
+      from public.movimientos_caja m join public.conceptos_caja c on c.id = m.concepto_id
+      where not m.anulado and m.created_at >= p_desde and m.created_at < p_hasta
+      group by m.tipo, c.nombre, c.es_gasto
+    ) y;
+    return v;
+  end if;
+
+  -- Productos de la carta
+  if p_tipo = 'productos' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'codigo', coalesce(p.codigo, p.id::text), 'categoria', c.nombre, 'grupo', coalesce(c.grupo, c.nombre), 'producto', p.nombre,
+      'precio', p.precio, 'precio_medio', p.precio_medio, 'costo', p.costo,
+      'margen', case when p.costo is not null and p.precio > 0 then round((p.precio - p.costo) * 100.0 / p.precio, 1) end,
+      'estado', case when not p.activo then 'Inactivo' when p.agotado then 'Agotado' else 'Disponible' end,
+      'en_app', case when p.en_app then 'Sí' else 'No' end) order by c.orden, p.orden, p.nombre), '[]') into v
+    from public.productos p join public.categorias c on c.id = p.categoria_id
+    where v_cat is null or p.categoria_id = v_cat;
+    return v;
+  end if;
+
+  -- Lista de precios por canal
+  if p_tipo = 'lista_precios' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'producto', p.nombre, 'categoria', c.nombre, 'general', p.precio, 'medio', p.precio_medio,
+      'rappi', public.precio_en_canal(p.id, 'rappi', false), 'didi', public.precio_en_canal(p.id, 'didi', false),
+      'app', p.precio) order by c.orden, p.orden, p.nombre), '[]') into v
+    from public.productos p join public.categorias c on c.id = p.categoria_id
+    where p.activo and (v_cat is null or p.categoria_id = v_cat);
+    return v;
+  end if;
+
+  -- Ventas por producto, utilidad, categoría y menú
+  if p_tipo in ('ventas_producto', 'utilidad_producto', 'ventas_categoria', 'menus') then
+    with items as (
+      select i.*, pr.categoria_id, c.nombre as categoria, coalesce(c.grupo, c.nombre) as grupo,
+             (pr.costo * case when i.variante like '1/2%' then 0.5 else 1 end) as costo_u
+      from public._cobrados(p_desde, p_hasta) b
+      join public.pedido_items i on i.pedido_id = b.id and i.estado = 'activo'
+      left join public.productos pr on pr.id = i.producto_id
+      left join public.categorias c on c.id = pr.categoria_id
+      where (v_cat is null or pr.categoria_id = v_cat)
+        and (v_can is null or b.canal::text = v_can)
+        and (v_mes is null or b.mesero_id = v_mes)
+    ), total as (select nullif(sum(precio_unitario * cantidad), 0) as t from items),
+    agrupado as (
+      select case p_tipo when 'ventas_categoria' then coalesce(categoria, 'Sin categoría')
+                         when 'menus' then coalesce(grupo, 'Sin grupo')
+                         else nombre end as clave,
+             case when p_tipo in ('ventas_producto', 'utilidad_producto') then coalesce(variante, '') else '' end as variante,
+             max(categoria) as categoria,
+             sum(cantidad) as cantidad,
+             sum(precio_unitario * cantidad) as ventas,
+             sum(costo_u * cantidad) as costo,
+             bool_or(costo_u is null) as sin_costo
+      from items group by 1, 2
+    ), ordenado as (
+      select a.*, row_number() over (order by case when v_desc then -a.ventas else a.ventas end) as puesto from agrupado a
+    )
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'puesto', puesto,
+      'producto', clave, 'categoria', case when p_tipo in ('ventas_categoria', 'menus') then clave else categoria end,
+      'grupo', clave, 'variante', nullif(variante, ''), 'cantidad', cantidad, 'ventas', ventas,
+      'participacion', round(ventas * 100.0 / (select t from total), 1),
+      'costo_unitario', case when not sin_costo and cantidad > 0 then round(costo / cantidad) end,
+      'costo', case when not sin_costo then round(costo) end,
+      'utilidad', case when not sin_costo then round(ventas - costo) end,
+      'margen', case when not sin_costo and ventas > 0 then round((ventas - costo) * 100.0 / ventas, 1) end
+    ) order by puesto), '[]') into v
+    from ordenado where v_top is null or puesto <= v_top;
+    return v;
+  end if;
+
+  -- Impuestos en ventas por día. Los precios incluyen el impuesto
+  if p_tipo = 'impuestos' then
+    select coalesce(jsonb_agg(x order by x ->> 'fecha'), '[]') into v from (
+      select jsonb_build_object('fecha', (cerrado_at at time zone 'America/Bogota')::date, 'documentos', count(*),
+        'venta_bruta', sum(subtotal), 'descuentos', sum(descuento), 'venta_neta', sum(subtotal - descuento),
+        'base', round(sum(subtotal - descuento) / (1 + v_imp / 100.0)),
+        'impuesto', sum(subtotal - descuento) - round(sum(subtotal - descuento) / (1 + v_imp / 100.0)),
+        'tarifa', v_imp, 'domicilios', sum(costo_domicilio), 'propinas', sum(propina)) x
+      from public._cobrados(p_desde, p_hasta) group by (cerrado_at at time zone 'America/Bogota')::date
+    ) y;
+    return v;
+  end if;
+
+  if p_tipo = 'conceptos_impuesto' then
+    select coalesce(jsonb_agg(jsonb_build_object('impuesto', i.nombre, 'tipo', i.tipo, 'codigo_dian', i.codigo_dian,
+      'porcentaje', i.porcentaje, 'activo', case when i.activo then 'Sí' else 'No' end,
+      'aplicado', case when ap then 'Sí' else 'No' end,
+      'base', case when ap then b.base end, 'impuesto_generado', case when ap then b.neta - b.base end) order by i.tipo, i.porcentaje), '[]') into v
+    from (select *, (tipo = 'INC' and porcentaje = v_imp and v_imp > 0) or (v_imp = 0 and codigo_dian = 'ZZ') as ap from public.impuestos) i
+    cross join (select coalesce(sum(subtotal - descuento), 0) as neta,
+                       coalesce(round(sum(subtotal - descuento) / (1 + v_imp / 100.0)), 0) as base
+                from public._cobrados(p_desde, p_hasta)) b;
+    return v;
+  end if;
+
+  if p_tipo = 'retenciones' then
+    select coalesce(jsonb_agg(jsonb_build_object('fecha', p.cerrado_at,
+      'factura', coalesce(p.factura_prefijo, '') || coalesce(p.factura_numero::text, ''), 'orden', p.id,
+      'cliente', coalesce(t.nombre, p.cliente_nombre, 'Ocasional'), 'documento', t.documento,
+      'certificado', pg.referencia, 'valor', pg.monto) order by p.cerrado_at), '[]') into v
+    from public.pagos pg join public._cobrados(p_desde, p_hasta) p on p.id = pg.pedido_id
+    left join public.terceros t on t.id = p.tercero_id
+    where pg.metodo::text = 'retencion';
+    return v;
+  end if;
+
+  -- Informe fiscal diario por arqueo de caja
+  if p_tipo = 'fiscal_dian' then
+    select coalesce(jsonb_agg(x order by (x ->> 'arqueo')::bigint), '[]') into v from (
+      select jsonb_build_object('arqueo', c.id, 'apertura', c.abierta_at, 'cierre', c.cerrada_at, 'cajero', pe.nombre,
+        'factura_desde', (select coalesce(factura_prefijo, '') || factura_numero from public.pedidos where caja_id = c.id and factura_numero is not null order by factura_numero limit 1),
+        'factura_hasta', (select coalesce(factura_prefijo, '') || factura_numero from public.pedidos where caja_id = c.id and factura_numero is not null order by factura_numero desc limit 1),
+        'facturas', s.documentos, 'venta_bruta', s.bruta, 'descuentos', s.descuentos, 'venta_neta', s.neta,
+        'base', round(s.neta / (1 + v_imp / 100.0)), 'impuesto', s.neta - round(s.neta / (1 + v_imp / 100.0)),
+        'propinas', s.propinas, 'domicilios', s.domicilios, 'total', s.total,
+        'devoluciones', coalesce((select sum(d.valor) from public.devoluciones d join public.movimientos_caja m on m.id = d.movimiento_id where m.caja_id = c.id), 0),
+        'estado', initcap(c.estado)) x
+      from public.cajas c
+      left join public.perfiles pe on pe.id = c.abierta_por
+      cross join lateral (
+        select count(*) as documentos, coalesce(sum(subtotal), 0) as bruta, coalesce(sum(descuento), 0) as descuentos,
+               coalesce(sum(subtotal - descuento), 0) as neta, coalesce(sum(propina), 0) as propinas,
+               coalesce(sum(costo_domicilio), 0) as domicilios, coalesce(sum(total), 0) as total
+        from public.pedidos where caja_id = c.id and estado = 'cerrado') s
+      where c.abierta_at < p_hasta and coalesce(c.cerrada_at, now()) >= p_desde
+    ) y;
+    return v;
+  end if;
+
+  -- Ventas por documento y exportación de facturas
+  if p_tipo = 'ventas_documento' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'factura', coalesce(p.factura_prefijo, '') || coalesce(p.factura_numero::text, ''), 'orden', p.id, 'fecha', p.cerrado_at,
+      'canal', p.canal, 'mesa', m.nombre, 'cliente', coalesce(t.nombre, p.cliente_nombre, 'Ocasional'), 'documento_cliente', t.documento,
+      'mesero', pm.nombre, 'cajero', pc.nombre, 'subtotal', p.subtotal, 'descuento', p.descuento,
+      'impuesto', (p.subtotal - p.descuento) - round((p.subtotal - p.descuento) / (1 + v_imp / 100.0)),
+      'domicilio', p.costo_domicilio, 'propina', p.propina, 'total', p.total, 'devuelto', p.devuelto,
+      'formas_pago', (select string_agg(fp.nombre || ' ' || pg.monto, ' + ' order by pg.id) from public.pagos pg
+                      join public.formas_pago fp on fp.codigo = pg.metodo::text where pg.pedido_id = p.id)) order by p.cerrado_at), '[]') into v
+    from public._cobrados(p_desde, p_hasta) p
+    left join public.mesas m on m.id = p.mesa_id
+    left join public.terceros t on t.id = p.tercero_id
+    left join public.perfiles pm on pm.id = p.mesero_id
+    left join public.perfiles pc on pc.id = p.cerrado_por
+    where (v_can is null or p.canal::text = v_can) and (v_mes is null or p.mesero_id = v_mes)
+      and (v_ter is null or p.tercero_id = v_ter)
+      and (v_met is null or exists (select 1 from public.pagos x where x.pedido_id = p.id and x.metodo::text = v_met));
+    return v;
+  end if;
+
+  if p_tipo = 'exportar_facturas' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'factura', coalesce(p.factura_prefijo, '') || coalesce(p.factura_numero::text, ''), 'orden', p.id, 'fecha', p.cerrado_at,
+      'cliente', coalesce(t.nombre, p.cliente_nombre, 'Consumidor final'), 'documento_cliente', coalesce(t.documento, '222222222222'),
+      'producto', i.nombre, 'variante', i.variante, 'cantidad', i.cantidad, 'precio_unitario', i.precio_unitario,
+      'total_linea', i.precio_unitario * i.cantidad,
+      'base_linea', round(i.precio_unitario * i.cantidad / (1 + v_imp / 100.0)),
+      'impuesto_linea', i.precio_unitario * i.cantidad - round(i.precio_unitario * i.cantidad / (1 + v_imp / 100.0))
+    ) order by p.cerrado_at, i.id), '[]') into v
+    from public._cobrados(p_desde, p_hasta) p
+    join public.pedido_items i on i.pedido_id = p.id and i.estado = 'activo'
+    left join public.terceros t on t.id = p.tercero_id;
+    return v;
+  end if;
+
+  -- Ventas por cliente, vendedor, usuario, canal, mesa y hora
+  if p_tipo = 'ventas_cliente' then
+    select coalesce(jsonb_agg(x order by (x ->> 'ventas')::numeric desc), '[]') into v from (
+      select jsonb_build_object('cliente', coalesce(max(t.nombre), max(p.cliente_nombre), 'Ocasional'), 'documento', max(t.documento),
+        'telefono', coalesce(max(t.telefono), max(p.cliente_telefono)), 'compras', count(*), 'ventas', sum(p.subtotal - p.descuento),
+        'ticket_promedio', round(avg(p.subtotal - p.descuento)), 'ultima_compra', max(p.cerrado_at)) x
+      from public._cobrados(p_desde, p_hasta) p left join public.terceros t on t.id = p.tercero_id
+      group by coalesce(p.tercero_id::text, p.cliente_id::text, lower(trim(p.cliente_nombre)), 'ocasional')
+    ) y;
+    return v;
+  end if;
+
+  if p_tipo = 'ventas_vendedor' then
+    select coalesce(jsonb_agg(x order by (x ->> 'ventas')::numeric desc), '[]') into v from (
+      select jsonb_build_object('vendedor', coalesce(pe.nombre, 'Sin asignar'), 'ordenes', count(*), 'personas', coalesce(sum(p.personas), 0),
+        'ventas', sum(p.subtotal - p.descuento), 'propinas', sum(p.propina), 'ticket_promedio', round(avg(p.subtotal - p.descuento))) x
+      from public._cobrados(p_desde, p_hasta) p left join public.perfiles pe on pe.id = p.mesero_id
+      group by pe.nombre
+    ) y;
+    return v;
+  end if;
+
+  if p_tipo = 'facturacion_usuario' then
+    select coalesce(jsonb_agg(x order by (x ->> 'total')::numeric desc), '[]') into v from (
+      select jsonb_build_object('usuario', coalesce(pe.nombre, 'Sin usuario'), 'documentos', count(*),
+        'ventas', sum(p.subtotal - p.descuento), 'propinas', sum(p.propina), 'total', sum(p.total),
+        'efectivo', coalesce((select sum(pg.monto) from public.pagos pg join public._cobrados(p_desde, p_hasta) q on q.id = pg.pedido_id
+                              where q.cerrado_por is not distinct from p.cerrado_por and pg.metodo::text = 'efectivo'), 0)) x
+      from public._cobrados(p_desde, p_hasta) p left join public.perfiles pe on pe.id = p.cerrado_por
+      group by p.cerrado_por, pe.nombre
+    ) y;
+    return v;
+  end if;
+
+  if p_tipo = 'ventas_canal' then
+    select coalesce(jsonb_agg(x order by (x ->> 'ventas')::numeric desc), '[]') into v from (
+      select jsonb_build_object('canal', canal, 'ordenes', count(*), 'ventas', sum(subtotal - descuento),
+        'ticket_promedio', round(avg(subtotal - descuento))) x
+      from public._cobrados(p_desde, p_hasta) group by canal
+    ) y;
+    return v;
+  end if;
+
+  if p_tipo = 'ventas_mesa' then
+    select coalesce(jsonb_agg(x order by (x ->> 'ventas')::numeric desc), '[]') into v from (
+      select jsonb_build_object('mesa', m.nombre, 'ordenes', count(*), 'ventas', sum(p.subtotal - p.descuento),
+        'minutos_promedio', round(avg(extract(epoch from (p.cerrado_at - p.created_at)) / 60))) x
+      from public._cobrados(p_desde, p_hasta) p join public.mesas m on m.id = p.mesa_id group by m.nombre
+    ) y;
+    return v;
+  end if;
+
+  if p_tipo = 'ventas_hora' then
+    select coalesce(jsonb_agg(jsonb_build_object('hora', hora, 'ordenes', ordenes, 'ventas', ventas) order by hora), '[]') into v from (
+      select extract(hour from cerrado_at at time zone 'America/Bogota')::int as hora, count(*) as ordenes, sum(subtotal - descuento) as ventas
+      from public._cobrados(p_desde, p_hasta) group by 1
+    ) y;
+    return v;
+  end if;
+
+  -- Venta acumulada día a día
+  if p_tipo = 'ventas_acumulado' then
+    select coalesce(jsonb_agg(jsonb_build_object('fecha', fecha, 'ordenes', ordenes, 'ventas', ventas,
+      'acumulado', acumulado, 'propinas', propinas, 'domicilios', domicilios, 'recaudado', recaudado) order by fecha), '[]') into v
+    from (
+      select d.*, sum(ventas) over (order by fecha) as acumulado from (
+        select (cerrado_at at time zone 'America/Bogota')::date as fecha, count(*) as ordenes, sum(subtotal - descuento) as ventas,
+               sum(propina) as propinas, sum(costo_domicilio) as domicilios, sum(total) as recaudado
+        from public._cobrados(p_desde, p_hasta) group by 1
+      ) d
+    ) a;
+    return v;
+  end if;
+
+  -- Ventas por forma de pago
+  if p_tipo = 'formas_pago' then
+    select coalesce(jsonb_agg(x order by (x ->> 'monto')::numeric desc), '[]') into v from (
+      select jsonb_build_object('forma_pago', coalesce(fp.nombre, pg.metodo::text), 'codigo_dian', fp.codigo_dian,
+        'pagos', count(*), 'monto', sum(pg.monto),
+        'participacion', round(sum(pg.monto) * 100.0 / nullif(sum(sum(pg.monto)) over (), 0), 1)) x
+      from public.pagos pg join public._cobrados(p_desde, p_hasta) p on p.id = pg.pedido_id
+      left join public.formas_pago fp on fp.codigo = pg.metodo::text
+      where v_can is null or p.canal::text = v_can
+      group by fp.nombre, pg.metodo, fp.codigo_dian
+    ) y;
+    return v;
+  end if;
+
+  -- Pérdidas y ganancias
+  if p_tipo = 'perdidas_ganancias' then
+    declare
+      v_ventas numeric; v_dom numeric; v_dev numeric; v_costo numeric; v_sin integer; v_prop numeric;
+      v_gastos jsonb; v_total_gastos numeric; v_ing numeric;
+    begin
+      select coalesce(sum(subtotal - descuento), 0), coalesce(sum(costo_domicilio), 0), coalesce(sum(propina), 0)
+      into v_ventas, v_dom, v_prop from public._cobrados(p_desde, p_hasta);
+      select coalesce(sum(valor), 0) into v_dev from public.devoluciones where estado = 'aprobada' and resuelto_at >= p_desde and resuelto_at < p_hasta;
+      select coalesce(sum(i.cantidad * pr.costo * case when i.variante like '1/2%' then 0.5 else 1 end), 0),
+             count(*) filter (where pr.costo is null)
+      into v_costo, v_sin
+      from public._cobrados(p_desde, p_hasta) b join public.pedido_items i on i.pedido_id = b.id and i.estado = 'activo'
+      left join public.productos pr on pr.id = i.producto_id;
+      select coalesce(jsonb_agg(jsonb_build_object('concepto', '   ' || c.nombre, 'valor', -s.valor) order by s.valor desc), '[]'), coalesce(sum(s.valor), 0)
+      into v_gastos, v_total_gastos
+      from (select concepto_id, sum(valor) as valor from public.movimientos_caja
+            where tipo = 'egreso' and not anulado and created_at >= p_desde and created_at < p_hasta group by concepto_id) s
+      join public.conceptos_caja c on c.id = s.concepto_id and c.es_gasto;
+      v_ing := v_ventas + v_dom - v_dev;
+      v := jsonb_build_array(
+        jsonb_build_object('concepto', 'Ventas netas de la carta', 'valor', v_ventas),
+        jsonb_build_object('concepto', 'Domicilios cobrados', 'valor', v_dom),
+        jsonb_build_object('concepto', 'Devoluciones', 'valor', -v_dev),
+        jsonb_build_object('concepto', 'INGRESOS OPERACIONALES', 'valor', v_ing, 'resaltar', true),
+        jsonb_build_object('concepto', 'Costo de los platos vendidos', 'valor', -round(v_costo)),
+        jsonb_build_object('concepto', 'UTILIDAD BRUTA', 'valor', round(v_ing - v_costo), 'resaltar', true),
+        jsonb_build_object('concepto', 'Gastos pagados desde caja', 'valor', -v_total_gastos)
+      ) || v_gastos || jsonb_build_array(
+        jsonb_build_object('concepto', 'UTILIDAD OPERATIVA DE CAJA', 'valor', round(v_ing - v_costo - v_total_gastos), 'resaltar', true),
+        jsonb_build_object('concepto', 'Propinas recibidas para el equipo, no son ingreso', 'valor', v_prop),
+        jsonb_build_object('concepto', 'Líneas vendidas sin costo registrado', 'valor', v_sin, 'nota', 'Asigna el costo en Carta para que la utilidad sea exacta')
+      );
+      select jsonb_agg(e || jsonb_build_object('porcentaje',
+        case when v_ing > 0 and (e ->> 'concepto') not like 'Líneas%' then round((e ->> 'valor')::numeric * 100.0 / v_ing, 1) end) order by n)
+      into v from jsonb_array_elements(v) with ordinality as a (e, n);
+      return v;
+    end;
+  end if;
+
+  -- Devoluciones
+  if p_tipo = 'devoluciones' then
+    select coalesce(jsonb_agg(jsonb_build_object('devolucion', d.id, 'fecha', d.created_at, 'orden', d.pedido_id,
+      'factura', coalesce(p.factura_prefijo, '') || coalesce(p.factura_numero::text, ''),
+      'productos', (select string_agg((x ->> 'cantidad') || ' ' || (x ->> 'nombre'), ', ') from jsonb_array_elements(d.items) x),
+      'valor', d.valor, 'motivo', d.motivo, 'reembolso', initcap(d.forma_reembolso), 'estado', initcap(d.estado),
+      'solicito', ps.nombre, 'resolvio', pr.nombre) order by d.created_at), '[]') into v
+    from public.devoluciones d join public.pedidos p on p.id = d.pedido_id
+    left join public.perfiles ps on ps.id = d.solicitado_por left join public.perfiles pr on pr.id = d.resuelto_por
+    where d.created_at >= p_desde and d.created_at < p_hasta;
+    return v;
+  end if;
+
+  -- Facturas y órdenes anuladas, y cancelaciones de productos
+  if p_tipo = 'facturas_anuladas' then
+    select coalesce(jsonb_agg(jsonb_build_object('orden', p.id, 'fecha', coalesce(p.anulado_at, p.created_at), 'estado', initcap(p.estado::text),
+      'canal', p.canal, 'mesa', m.nombre, 'cliente', p.cliente_nombre, 'valor', p.subtotal, 'motivo', p.motivo_anulacion,
+      'mesero', pm.nombre,
+      'aprobo', (select pe.nombre from public.solicitudes s join public.perfiles pe on pe.id = s.resuelto_por
+                 where s.pedido_id = p.id and s.tipo = 'anular_pedido' and s.estado = 'aprobada' limit 1)) order by coalesce(p.anulado_at, p.created_at)), '[]') into v
+    from public.pedidos p left join public.mesas m on m.id = p.mesa_id left join public.perfiles pm on pm.id = p.mesero_id
+    where p.estado in ('anulado', 'rechazado') and coalesce(p.anulado_at, p.created_at) >= p_desde and coalesce(p.anulado_at, p.created_at) < p_hasta;
+    return v;
+  end if;
+
+  if p_tipo = 'cancelaciones' then
+    select coalesce(jsonb_agg(x order by x ->> 'fecha'), '[]') into v from (
+      select jsonb_build_object('fecha', i.anulado_at, 'tipo', 'Producto', 'orden', i.pedido_id, 'mesa', m.nombre,
+        'producto', i.nombre || coalesce(' ' || i.variante, ''), 'cantidad', i.cantidad, 'valor', i.precio_unitario * i.cantidad,
+        'motivo', i.motivo_anulacion, 'ya_en_cocina', case when i.comanda_id is not null then 'Sí' else 'No' end,
+        'mesero', pm.nombre, 'aprobo', pa.nombre) x
+      from public.pedido_items i join public.pedidos p on p.id = i.pedido_id
+      left join public.mesas m on m.id = p.mesa_id left join public.perfiles pm on pm.id = p.mesero_id
+      left join public.perfiles pa on pa.id = i.anulado_por
+      where i.estado = 'anulado' and i.anulado_at >= p_desde and i.anulado_at < p_hasta
+        and p.estado <> 'rechazado' and coalesce(i.motivo_anulacion, '') <> 'Cancelado por el cliente'
+      union all
+      select jsonb_build_object('fecha', p.anulado_at, 'tipo', 'Orden completa', 'orden', p.id, 'mesa', m.nombre,
+        'producto', 'Toda la orden', 'cantidad', null, 'valor', p.subtotal, 'motivo', p.motivo_anulacion, 'ya_en_cocina', null,
+        'mesero', pm.nombre, 'aprobo', null)
+      from public.pedidos p left join public.mesas m on m.id = p.mesa_id left join public.perfiles pm on pm.id = p.mesero_id
+      where p.estado = 'anulado' and p.canal <> 'app' and p.anulado_at >= p_desde and p.anulado_at < p_hasta
+    ) y;
+    return v;
+  end if;
+
+  -- Terceros
+  if p_tipo = 'terceros' then
+    select coalesce(jsonb_agg(jsonb_build_object('documento', t.documento || coalesce('-' || t.dv, ''), 'tipo_documento', t.tipo_documento,
+      'nombre', t.nombre, 'persona', initcap(t.tipo_persona), 'clases', array_to_string(t.clases, ', '),
+      'telefono', t.telefono, 'correo', t.correo, 'ciudad', t.ciudad, 'cupo', t.cupo_credito,
+      'saldo_credito', public.saldo_credito(t.id), 'estado', case when t.activo then 'Activo' else 'Inactivo' end) order by t.nombre), '[]') into v
+    from public.terceros t where v_tip is null or v_tip = any (t.clases);
+    return v;
+  end if;
+
+  -- Bonos y vales
+  if p_tipo = 'bonos' then
+    select coalesce(jsonb_agg(x order by x ->> 'tipo'), '[]') into v from (
+      select jsonb_build_object('tipo', case tipo when 'bono' then 'Bonos de regalo' else 'Vales de consumo' end,
+        'emitidos', count(*) filter (where estado <> 'anulado'), 'valor_emitido', coalesce(sum(valor_inicial) filter (where estado <> 'anulado'), 0),
+        'redimido', coalesce(sum(valor_inicial - saldo) filter (where estado <> 'anulado'), 0),
+        'saldo_pendiente', coalesce(sum(saldo) filter (where estado = 'activo'), 0),
+        'agotados', count(*) filter (where estado = 'agotado'), 'anulados', count(*) filter (where estado = 'anulado')) x
+      from public.bonos where created_at >= p_desde and created_at < p_hasta group by tipo
+    ) y;
+    return v;
+  end if;
+
+  if p_tipo = 'vales_bonos' then
+    select coalesce(jsonb_agg(jsonb_build_object('codigo', b.codigo, 'tipo', case b.tipo when 'bono' then 'Bono de regalo' else 'Vale de consumo' end,
+      'beneficiario', coalesce(b.beneficiario, t.nombre), 'emitido', b.created_at, 'valor', b.valor_inicial,
+      'usado', b.valor_inicial - b.saldo, 'saldo', b.saldo, 'vence', b.vence, 'estado', initcap(b.estado), 'notas', b.notas) order by b.created_at), '[]') into v
+    from public.bonos b left join public.terceros t on t.id = b.tercero_id
+    where b.created_at >= p_desde and b.created_at < p_hasta and (v_tip is null or b.tipo = v_tip);
+    return v;
+  end if;
+
+  -- Puntos de clientes de la app
+  if p_tipo = 'puntos' then
+    select coalesce(jsonb_agg(x order by (x ->> 'puntos')::numeric desc), '[]') into v from (
+      select jsonb_build_object('cliente', max(p.cliente_nombre), 'telefono', max(p.cliente_telefono), 'pedidos', count(*),
+        'compras', sum(p.subtotal - p.descuento),
+        'puntos', floor(sum(p.subtotal - p.descuento) / 1000.0 * coalesce((public.parametro('tienda_virtual', 'puntos_por_mil'))::numeric, 1)),
+        'ultimo_pedido', max(p.cerrado_at)) x
+      from public._cobrados(p_desde, p_hasta) p where p.cliente_id is not null group by p.cliente_id
+    ) y;
+    return v;
+  end if;
+
+  -- Pedidos de la app, órdenes de servicio y domicilios
+  if p_tipo = 'pedidos' then
+    select coalesce(jsonb_agg(jsonb_build_object('orden', p.id, 'fecha', p.created_at, 'cliente', p.cliente_nombre, 'telefono', p.cliente_telefono,
+      'entrega', initcap(p.tipo_entrega::text), 'estado', initcap(replace(p.estado::text, '_', ' ')), 'pago_previsto', fp.nombre,
+      'total', p.total, 'min_aceptar', round(extract(epoch from (p.aceptado_at - p.created_at)) / 60),
+      'min_entrega', round(extract(epoch from (p.cerrado_at - p.created_at)) / 60), 'motivo', p.motivo_anulacion) order by p.created_at), '[]') into v
+    from public.pedidos p left join public.formas_pago fp on fp.codigo = p.metodo_pago_previsto::text
+    where p.canal = 'app' and p.created_at >= p_desde and p.created_at < p_hasta;
+    return v;
+  end if;
+
+  if p_tipo = 'ordenes' then
+    select coalesce(jsonb_agg(jsonb_build_object('orden', p.id, 'fecha', p.created_at, 'canal', p.canal, 'mesa', m.nombre,
+      'mesero', pm.nombre, 'personas', p.personas, 'estado', initcap(replace(p.estado::text, '_', ' ')),
+      'factura', coalesce(p.factura_prefijo, '') || coalesce(p.factura_numero::text, ''),
+      'subtotal', p.subtotal, 'total', p.total,
+      'minutos', round(extract(epoch from (coalesce(p.cerrado_at, p.anulado_at, now()) - p.created_at)) / 60)) order by p.created_at), '[]') into v
+    from public.pedidos p left join public.mesas m on m.id = p.mesa_id left join public.perfiles pm on pm.id = p.mesero_id
+    where p.canal <> 'app' and p.created_at >= p_desde and p.created_at < p_hasta
+      and (v_can is null or p.canal::text = v_can) and (v_mes is null or p.mesero_id = v_mes);
+    return v;
+  end if;
+
+  if p_tipo = 'domicilios' then
+    select coalesce(jsonb_agg(jsonb_build_object('orden', p.id, 'fecha', p.created_at, 'cliente', p.cliente_nombre, 'barrio', z.nombre,
+      'direccion', p.direccion, 'km', p.distancia_km, 'cobrado_domicilio', p.costo_domicilio, 'lluvia', p.recargo_lluvia,
+      'pagado_domiciliario', coalesce((select sum(mv.valor) from public.movimientos_caja mv join public.conceptos_caja c on c.id = mv.concepto_id
+                                       where mv.pedido_id = p.id and c.sistema = 'pago_domicilio' and not mv.anulado), 0),
+      'estado', initcap(replace(p.estado::text, '_', ' ')), 'total', p.total) order by p.created_at), '[]') into v
+    from public.pedidos p left join public.zonas_domicilio z on z.id = p.zona_id
+    where p.tipo_entrega = 'domicilio' and p.created_at >= p_desde and p.created_at < p_hasta;
+    return v;
+  end if;
+
+  -- Presencia y propinas
+  if p_tipo = 'reparto_propinas' then
+    return coalesce(public.reparto_propinas(p_desde, p_hasta) -> 'trabajadores', '[]');
+  end if;
+
+  if p_tipo = 'detalle_propinas' then
+    return coalesce(public.reparto_propinas(p_desde, p_hasta) -> 'detalle', '[]');
+  end if;
+
+  if p_tipo = 'asistencia' then
+    select coalesce(jsonb_agg(jsonb_build_object('trabajador', t.nombre, 'cargo', t.cargo, 'entrada', a.entrada_at, 'salida', a.salida_at,
+      'horas', round((extract(epoch from (coalesce(a.salida_at, now()) - a.entrada_at)) / 3600.0)::numeric, 2),
+      'cierre_automatico', case when a.salida_automatica then 'Sí' else 'No' end,
+      'corregida', case when a.corregida then 'Sí' else 'No' end, 'notas', a.notas) order by a.entrada_at), '[]') into v
+    from public.asistencias a join public.trabajadores t on t.id = a.trabajador_id
+    where a.entrada_at >= p_desde and a.entrada_at < p_hasta;
+    return v;
+  end if;
+
+  -- Descuentos y solicitudes por usuario
+  if p_tipo = 'descuentos' then
+    select coalesce(jsonb_agg(jsonb_build_object('orden', id, 'fecha', cerrado_at,
+      'factura', coalesce(factura_prefijo, '') || coalesce(factura_numero::text, ''), 'subtotal', subtotal, 'descuento', descuento,
+      'motivo', descuento_motivo) order by cerrado_at), '[]') into v
+    from public._cobrados(p_desde, p_hasta) where descuento > 0;
+    return v;
+  end if;
+
+  if p_tipo = 'solicitudes_usuario' then
+    select coalesce(jsonb_agg(x order by (x ->> 'total')::int desc), '[]') into v from (
+      select jsonb_build_object('usuario', pe.nombre, 'total', count(*),
+        'aprobadas', count(*) filter (where s.estado = 'aprobada'), 'rechazadas', count(*) filter (where s.estado = 'rechazada'),
+        'pendientes', count(*) filter (where s.estado = 'pendiente'),
+        'anulaciones', count(*) filter (where s.tipo in ('anular_item', 'anular_pedido')),
+        'descuentos', count(*) filter (where s.tipo = 'descuento')) x
+      from public.solicitudes s join public.perfiles pe on pe.id = s.solicitado_por
+      where s.created_at >= p_desde and s.created_at < p_hasta group by pe.nombre
+    ) y;
+    return v;
+  end if;
+
+  raise exception 'Informe desconocido: %', p_tipo;
+end;
+$$;
+
+-- ===== supabase/migrations/20261206000013_dian_y_permisos.sql =====
+-- =====================================================================
+-- IKIGAI · Documentos electrónicos para la DIAN y permisos
+-- Cada factura cobrada con la facturación electrónica activa queda en
+-- cola. El servidor la envía al proveedor tecnológico con la llave que
+-- vive en las variables de entorno, nunca en la base de datos
+-- =====================================================================
+
+create table public.documentos_electronicos (
+  id bigint generated always as identity primary key,
+  pedido_id bigint references public.pedidos (id),
+  devolucion_id bigint references public.devoluciones (id),
+  tipo text not null check (tipo in ('pos_electronico', 'factura_electronica', 'nota_credito')),
+  prefijo text,
+  numero bigint,
+  estado text not null default 'pendiente' check (estado in ('pendiente', 'enviado', 'aceptado', 'rechazado', 'error')),
+  proveedor text,
+  ambiente text,
+  cufe text,
+  qr text,
+  mensaje text,
+  respuesta jsonb,
+  intentos integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index on public.documentos_electronicos (estado);
+create index on public.documentos_electronicos (pedido_id);
+alter table public.documentos_electronicos enable row level security;
+create policy "caja ve documentos" on public.documentos_electronicos for select to authenticated using (public.puede_cobrar());
+revoke insert, update, delete on public.documentos_electronicos from authenticated, anon;
+
+create or replace function public._encolar_documento()
+returns trigger
+language plpgsql security definer
+set search_path = public
+as $$
+declare
+  v_fe jsonb;
+begin
+  select valores into v_fe from public.parametros where seccion = 'facturacion_electronica';
+  if not coalesce((v_fe ->> 'activa')::boolean, false) then
+    return new;
+  end if;
+  if tg_table_name = 'pedidos' then
+    if new.factura_numero is not null and old.factura_numero is null then
+      insert into public.documentos_electronicos (pedido_id, tipo, prefijo, numero, proveedor, ambiente)
+      values (new.id,
+              coalesce((select case when tipo = 'factura_electronica' then 'factura_electronica' else 'pos_electronico' end
+                        from public.resoluciones where id = new.resolucion_id), 'pos_electronico'),
+              new.factura_prefijo, new.factura_numero, v_fe ->> 'proveedor', v_fe ->> 'ambiente');
+    end if;
+  elsif tg_table_name = 'devoluciones' then
+    if new.estado = 'aprobada' and old.estado <> 'aprobada' then
+      insert into public.documentos_electronicos (pedido_id, devolucion_id, tipo, proveedor, ambiente)
+      values (new.pedido_id, new.id, 'nota_credito', v_fe ->> 'proveedor', v_fe ->> 'ambiente');
+    end if;
+  end if;
+  return new;
+end;
+$$;
+create trigger encolar_documento after update of factura_numero on public.pedidos
+for each row execute function public._encolar_documento();
+create trigger encolar_documento after update of estado on public.devoluciones
+for each row execute function public._encolar_documento();
+
+create or replace function public.reintentar_documento(p_id bigint)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  update public.documentos_electronicos set estado = 'pendiente', updated_at = now()
+  where id = p_id and estado in ('error', 'rechazado');
+  if not found then
+    raise exception 'Solo se reintentan documentos con error o rechazados';
+  end if;
+  perform public._auditar('reintentar_documento', null, jsonb_build_object('documento_id', p_id));
+end;
+$$;
+
+-- ---------------------------------------------------------------------
+-- Permisos de ejecución
+-- ---------------------------------------------------------------------
+revoke execute on all functions in schema public from public, anon;
+grant execute on function
+  public.promociones_vigentes(public.canal_pedido), public.mi_rol(), public.es_staff(), public.puede_cobrar(),
+  public.es_admin(), public.es_dueno(), public.costo_domicilio_por_km(numeric), public.productos_populares(integer)
+to anon;
+
+grant execute on function
+  public.abrir_caja(integer, jsonb),
+  public.cerrar_caja(integer, text, jsonb, jsonb),
+  public.cobrar_pedido(bigint, integer, jsonb, bigint),
+  public.registrar_movimiento(bigint, integer, text, bigint, bigint, text, bigint),
+  public.anular_movimiento(bigint, text),
+  public.trasladar_efectivo(integer, text, bigint, text),
+  public.emitir_bono(text, integer, text, text, bigint, date, text),
+  public.anular_bono(bigint, text),
+  public.saldo_credito(bigint),
+  public.solicitar_devolucion(bigint, jsonb, text, text),
+  public.resolver_devolucion(bigint, boolean, text),
+  public.guardar_cotizacion(bigint, text, text, bigint, jsonb, integer, text),
+  public.convertir_en_pedido_comercial(bigint, timestamptz, integer, text),
+  public.abrir_orden_de_cotizacion(bigint),
+  public.anular_cotizacion(bigint),
+  public.guardar_trabajador(bigint, text, text, uuid, boolean, numeric, boolean, text),
+  public.marcar_asistencia(bigint, text),
+  public.corregir_asistencia(bigint, bigint, timestamptz, timestamptz, text),
+  public.reparto_propinas(timestamptz, timestamptz),
+  public.informe(text, timestamptz, timestamptz, jsonb),
+  public.reintentar_documento(bigint),
+  public.precio_en_canal(bigint, public.canal_pedido, boolean),
+  public.parametro(text, text)
+to authenticated;
+
+-- Las funciones internas que empiezan con guion bajo no se llaman desde la API
+do $$
+declare
+  r record;
+begin
+  for r in
+    select p.oid::regprocedure as fn
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname like '\_%'
+  loop
+    execute format('revoke execute on function %s from authenticated', r.fn);
+  end loop;
+end;
+$$;
+
+-- Tiempo real para la caja: documentos, devoluciones, bonos y presencia
+alter publication supabase_realtime add table
+  public.movimientos_caja, public.devoluciones, public.bonos, public.asistencias,
+  public.cotizaciones_venta, public.documentos_electronicos;
+
+-- ===== supabase/migrations/20261206000014_dian_envio.sql =====
+-- =====================================================================
+-- IKIGAI · Envío de documentos electrónicos
+-- Solo el servidor con la llave de servicio usa estas funciones. Toman
+-- los pendientes sin que dos envíos choquen, arman los datos de cada
+-- documento y guardan la respuesta del proveedor tecnológico
+-- =====================================================================
+
+-- Marca hasta p_limite pendientes como enviados y devuelve sus id.
+-- skip locked evita que dos procesos manden el mismo documento
+create or replace function public._tomar_pendientes_dian(p_limite integer default 20)
+returns setof bigint
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  return query
+  update public.documentos_electronicos d
+  set estado = 'enviado', intentos = d.intentos + 1, updated_at = now()
+  where d.id in (
+    select id from public.documentos_electronicos
+    where estado = 'pendiente'
+       -- Un envío que se quedó a medias se vuelve a tomar después de 10 minutos
+       or (estado = 'enviado' and updated_at < now() - interval '10 minutes' and intentos < 5)
+    order by id
+    limit greatest(1, least(coalesce(p_limite, 20), 100))
+    for update skip locked
+  )
+  returning d.id;
+end;
+$$;
+
+-- Todo lo que el proveedor necesita para armar el documento
+create or replace function public._documento_dian(p_id bigint)
+returns jsonb
+language plpgsql stable security definer
+set search_path = public
+as $$
+declare
+  v_doc public.documentos_electronicos;
+  v_ped public.pedidos;
+  v_fact jsonb;
+  v_fe jsonb;
+  v_devolucion jsonb;
+begin
+  select * into v_doc from public.documentos_electronicos where id = p_id;
+  if not found then
+    raise exception 'Documento no encontrado';
+  end if;
+  select * into v_ped from public.pedidos where id = v_doc.pedido_id;
+  select valores into v_fact from public.parametros where seccion = 'facturacion';
+  select valores into v_fe from public.parametros where seccion = 'facturacion_electronica';
+  select to_jsonb(d) into v_devolucion from public.devoluciones d where d.id = v_doc.devolucion_id;
+
+  return jsonb_build_object(
+    'documento', to_jsonb(v_doc),
+    'pedido', to_jsonb(v_ped),
+    'items', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', i.id, 'producto_id', i.producto_id, 'codigo', p.codigo, 'nombre', i.nombre, 'variante', i.variante,
+        'cantidad', i.cantidad, 'precio_unitario', i.precio_unitario) order by i.id)
+      from public.pedido_items i left join public.productos p on p.id = i.producto_id
+      where i.pedido_id = v_doc.pedido_id and i.estado <> 'anulado'), '[]'::jsonb),
+    'pagos', coalesce((
+      select jsonb_agg(jsonb_build_object('metodo', pg.metodo, 'monto', pg.monto, 'codigo_dian', coalesce(f.codigo_dian, 'ZZZ')) order by pg.id)
+      from public.pagos pg left join public.formas_pago f on f.codigo = pg.metodo::text
+      where pg.pedido_id = v_doc.pedido_id), '[]'::jsonb),
+    'adquirente', coalesce(
+      (select to_jsonb(t) from public.terceros t where t.id = v_ped.tercero_id),
+      (select to_jsonb(t) from public.terceros t where t.documento = '222222222222' limit 1)),
+    'resolucion', (select to_jsonb(r) from public.resoluciones r where r.id = v_ped.resolucion_id),
+    'impuesto', (select to_jsonb(im) from public.impuestos im where im.id = nullif(v_fact ->> 'impuesto_id', '')::bigint),
+    'devolucion', v_devolucion,
+    'referencia', case when v_doc.tipo = 'nota_credito' then (
+      select jsonb_build_object('prefijo', d.prefijo, 'numero', d.numero, 'cufe', d.cufe, 'fecha', d.created_at)
+      from public.documentos_electronicos d
+      where d.pedido_id = v_doc.pedido_id and d.tipo <> 'nota_credito' order by d.id desc limit 1) end,
+    'emisor', v_fact,
+    'configuracion', v_fe
+  );
+end;
+$$;
+
+-- Guarda la respuesta del proveedor
+create or replace function public._registrar_envio_dian(
+  p_id bigint,
+  p_estado text,
+  p_cufe text,
+  p_qr text,
+  p_mensaje text,
+  p_respuesta jsonb
+)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if p_estado not in ('aceptado', 'rechazado', 'error') then
+    raise exception 'Estado no válido';
+  end if;
+  update public.documentos_electronicos
+  set estado = p_estado, cufe = coalesce(p_cufe, cufe), qr = coalesce(p_qr, qr), mensaje = p_mensaje,
+      respuesta = p_respuesta, updated_at = now()
+  where id = p_id;
+  insert into public.auditoria (actor_nombre, actor_rol, accion, pedido_id, detalle)
+  select 'Envío automático', 'sistema', 'envio_dian', pedido_id, jsonb_build_object('documento_id', id, 'estado', p_estado, 'mensaje', p_mensaje)
+  from public.documentos_electronicos where id = p_id;
+end;
+$$;
+
+-- Reintentar también los que quedaron enviados sin respuesta
+create or replace function public.reintentar_documento(p_id bigint)
+returns void
+language plpgsql security definer
+set search_path = public
+as $$
+begin
+  if not public.puede_cobrar() then
+    raise exception 'No autorizado';
+  end if;
+  update public.documentos_electronicos set estado = 'pendiente', updated_at = now()
+  where id = p_id and (estado in ('error', 'rechazado') or (estado = 'enviado' and updated_at < now() - interval '2 minutes'));
+  if not found then
+    raise exception 'Solo se reintentan documentos con error, rechazados o sin respuesta';
+  end if;
+  perform public._auditar('reintentar_documento', null, jsonb_build_object('documento_id', p_id));
+end;
+$$;
+
+revoke execute on function public._tomar_pendientes_dian(integer), public._documento_dian(bigint),
+  public._registrar_envio_dian(bigint, text, text, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public._tomar_pendientes_dian(integer), public._documento_dian(bigint),
+  public._registrar_envio_dian(bigint, text, text, text, text, jsonb) to service_role;
+
 -- ===== supabase/seed.sql =====
 -- Datos iniciales de Ikigai. Carta 2025 tomada del PDF del restaurante.
 -- Precios en pesos colombianos con impuesto al consumo del 8% incluido.

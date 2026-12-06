@@ -66,6 +66,17 @@ export default function PaginaPedido() {
 
   useTiempoReal(supabase, ["pedidos", "pedido_items", "solicitudes", "comandas"], cargar);
 
+  // Notas rápidas para cocina, se editan en Tablas
+  const [preparaciones, setPreparaciones] = useState<string[]>([]);
+  useEffect(() => {
+    supabase
+      .from("tipos_preparacion")
+      .select("nombre")
+      .eq("activo", true)
+      .order("orden")
+      .then(({ data }) => setPreparaciones(((data as { nombre: string }[]) ?? []).map((x) => x.nombre)));
+  }, [supabase]);
+
   const mesa = mesas.find((m) => m.id === pedido?.mesa_id);
   const destino = useMemo(() => {
     if (!pedido) return "";
@@ -379,7 +390,7 @@ export default function PaginaPedido() {
       <div className="flex min-h-0 flex-1">
         {abierto && (
           <div className={`min-w-0 flex-1 ${vista === "carta" ? "flex" : "hidden"} flex-col lg:flex`}>
-            <CartaPOS categorias={categorias} productos={productos} promos={promos} alAgregar={agregar} />
+            <CartaPOS categorias={categorias} productos={productos} promos={promos} preparaciones={preparaciones} alAgregar={agregar} />
           </div>
         )}
         <div
