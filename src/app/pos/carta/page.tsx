@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePersonal } from "@/components/acceso-personal";
 import { avisar } from "@/components/avisos";
@@ -56,18 +57,20 @@ export default function CartaCaja() {
       descripcion: editando.descripcion?.trim() || null,
       precio: Number(editando.precio) || 0,
       precio_medio: editando.precio_medio ? Number(editando.precio_medio) : null,
-      categoria_id: editando.categoria_id ?? grupo?.categorias[0]?.id ?? categorias[0]?.id,
+      categoria_id: editando.categoria_id,
+      costo: editando.costo != null && String(editando.costo) !== "" ? Number(editando.costo) : null,
       etiquetas: editando.etiquetas ?? [],
       imagen_url: editando.imagen_url ?? null,
     };
     if (!datos.nombre || datos.precio <= 0) return avisar("Escribe el nombre y el precio", "error");
+    if (!datos.categoria_id) return avisar("Elige en qué categoría va", "error");
     setGuardando(true);
     const { error } = editando.id
       ? await supabase.from("productos").update(datos).eq("id", editando.id)
       : await supabase.from("productos").insert({ ...datos, orden: 999 });
     setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
-    avisar("Plato guardado");
+    avisar(editando.id ? "Plato guardado" : `${datos.nombre} ya está en la carta`);
     setEditando(null);
     recargar();
   }
@@ -108,6 +111,19 @@ export default function CartaCaja() {
           <h1 className="titulo text-4xl">Carta</h1>
           <p className="text-sm text-humo">Toca Disponible para marcar un plato agotado. La app y las mesas lo ven al instante. Los cambios de precio quedan en la auditoría.</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Boton variante="oro" onClick={() => setEditando({ categoria_id: grupo?.categorias[0]?.id, etiquetas: [] })}>
+            + Nuevo producto
+          </Boton>
+          <Boton variante="secundario" onClick={() => setEditCat({})}>
+            + Nueva categoría
+          </Boton>
+          <Link href="/pos/eventos?nuevo=1" className="rounded-xl px-3 py-2 text-sm font-semibold text-oro-oscuro hover:bg-white">
+            + Crear nuevo evento
+          </Link>
+        </div>
+      </div>
+      <div className="mb-4 flex justify-end">
         <div className="flex gap-1 rounded-xl bg-white p-1 text-sm font-semibold">
           <button onClick={() => setVista("productos")} className={`rounded-lg px-4 py-2 ${vista === "productos" ? "bg-tinta text-white" : ""}`}>
             Platos
@@ -178,7 +194,7 @@ export default function CartaCaja() {
                   onClick={() => setEditCat({})}
                   className="flex min-h-40 items-center justify-center rounded-3xl border-2 border-dashed border-arena text-sm font-semibold text-humo hover:border-oro hover:text-oro-oscuro"
                 >
-                  + Categoría
+                  + Nueva categoría
                 </button>
               </div>
             </>
@@ -213,7 +229,7 @@ export default function CartaCaja() {
                         }}
                       />
                       <Boton variante="secundario" className="ml-auto" onClick={() => setEditando({ categoria_id: c.id, etiquetas: [] })}>
-                        + Plato
+                        + Producto aquí
                       </Boton>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{lista.map(tarjeta)}</div>
@@ -226,7 +242,7 @@ export default function CartaCaja() {
         </>
       )}
 
-      <Modal abierto={!!editando} alCerrar={() => setEditando(null)} titulo={editando?.id ? "Editar plato" : "Nuevo plato"}>
+      <Modal abierto={!!editando} alCerrar={() => setEditando(null)} titulo={editando?.id ? "Editar plato" : "Nuevo producto"}>
         {editando && (
           <div className="space-y-3">
             <Campo etiqueta="Nombre" value={editando.nombre ?? ""} onChange={(e) => setEditando({ ...editando, nombre: e.target.value })} />
@@ -241,12 +257,21 @@ export default function CartaCaja() {
                 onChange={(e) => setEditando({ ...editando, precio_medio: e.target.value ? Number(e.target.value) : null })}
               />
             </div>
+            <Campo
+              etiqueta="Costo"
+              type="number"
+              inputMode="numeric"
+              ayuda="Opcional. Lo que cuesta hacerlo, para ver la utilidad"
+              value={editando.costo ?? ""}
+              onChange={(e) => setEditando({ ...editando, costo: e.target.value === "" ? null : Number(e.target.value) })}
+            />
             <Selector
               etiqueta="Categoría"
               value={editando.categoria_id ?? ""}
-              onChange={(e) => setEditando({ ...editando, categoria_id: Number(e.target.value) })}
+              onChange={(e) => setEditando({ ...editando, categoria_id: Number(e.target.value) || undefined })}
             >
-              {categorias.map((c) => (
+              <option value="">Elige la categoría</option>
+              {categorias.filter((c) => !c.evento_id || c.id === editando.categoria_id).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.nombre}
                 </option>

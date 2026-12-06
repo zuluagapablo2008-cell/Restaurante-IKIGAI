@@ -11,7 +11,7 @@ import type { CampoTabla, DefTabla } from "@/lib/tablas";
 type Fila = Record<string, unknown>;
 
 export function EditorTabla({ def }: { def: DefTabla }) {
-  const { supabase, esAdmin } = usePersonal();
+  const { supabase, puedeCobrar } = usePersonal();
   const [filas, setFilas] = useState<Fila[]>([]);
   const [relaciones, setRelaciones] = useState<Record<string, Fila[]>>({});
   const [buscar, setBuscar] = useState("");
@@ -19,7 +19,7 @@ export function EditorTabla({ def }: { def: DefTabla }) {
   const [editando, setEditando] = useState<Fila | null>(null);
   const [nuevo, setNuevo] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const puedeEditar = esAdmin || !!def.cajaEdita;
+  const puedeEditar = puedeCobrar || !!def.cajaEdita;
 
   const cargar = useCallback(async () => {
     let q = supabase.from(def.tabla).select("*").order(def.orden);
@@ -81,7 +81,7 @@ export function EditorTabla({ def }: { def: DefTabla }) {
     for (const c of def.campos) {
       if (c.soloLectura && !(nuevo && c.porDefecto !== undefined)) continue;
       if (c.soloCrear && !nuevo) continue;
-      if (c.clave === "costo" && !esAdmin) continue;
+      if (c.clave === "costo" && !puedeCobrar) continue;
       let v = editando[c.clave];
       if (["numero", "dinero", "porcentaje"].includes(c.tipo)) v = v === "" || v === undefined || v === null ? null : Number(v);
       if (c.tipo === "relacion") v = v === "" || v === undefined ? null : Number(v);
@@ -186,7 +186,7 @@ export function EditorTabla({ def }: { def: DefTabla }) {
                   key={c.clave}
                   campo={c}
                   valor={editando[c.clave]}
-                  bloqueado={(!!c.soloLectura || (!!c.soloCrear && !nuevo)) || (c.clave === "costo" && !esAdmin)}
+                  bloqueado={(!!c.soloLectura || (!!c.soloCrear && !nuevo)) || (c.clave === "costo" && !puedeCobrar)}
                   opcionesRelacion={c.relacion ? relaciones[c.relacion.tabla] : undefined}
                   alCambiar={(v) => setEditando((e) => ({ ...e!, [c.clave]: v }))}
                 />

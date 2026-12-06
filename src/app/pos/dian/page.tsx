@@ -36,7 +36,7 @@ const COLOR = { pendiente: "gris", enviado: "oro", aceptado: "ok", rechazado: "p
 const ESTADOS = ["todos", "pendiente", "enviado", "aceptado", "rechazado", "error"] as const;
 
 export default function PaginaDian() {
-  const { supabase, puedeCobrar, esAdmin } = usePersonal();
+  const { supabase, puedeCobrar } = usePersonal();
   const { parametros } = useDatosPOS();
   const fe = (parametros.facturacion_electronica ?? {}) as { activa?: boolean; proveedor?: string; ambiente?: string };
   const [docs, setDocs] = useState<DocumentoElectronico[]>([]);
@@ -107,7 +107,7 @@ export default function PaginaDian() {
                 : "Las ventas se numeran con la resolución pero no se mandan. Actívala en Parámetros cuando el proveedor esté listo."}
             </p>
           </div>
-          {esAdmin && (
+          {puedeCobrar && (
             <Link href="/pos/parametros/facturacion_electronica" className="text-sm font-semibold text-oro-oscuro hover:underline">
               Configurar
             </Link>

@@ -20,10 +20,12 @@ export function ListaSolicitudes({
   supabase,
   miId,
   esDueno,
+  esAdmin = true,
 }: {
   supabase: SupabaseClient;
   miId: string;
   esDueno: boolean;
+  esAdmin?: boolean;
 }) {
   const [pendientes, setPendientes] = useState<Solicitud[]>([]);
   const [historial, setHistorial] = useState<Solicitud[]>([]);
@@ -102,11 +104,12 @@ export function ListaSolicitudes({
   return (
     <div>
       {pendientes.length === 0 ? (
-        <Vacio titulo="No hay nada por aprobar" texto="Cuando un mesero pida anular algo o hacer un descuento, aparecerá aquí." />
+        <Vacio titulo="No hay nada por aprobar" texto="Cuando un mesero pida un descuento, una cortesía o anular algo, aparecerá aquí." />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {pendientes.map((s) => {
-            const propia = s.solicitado_por === miId && !esDueno;
+            const anulacion = s.tipo === "anular_item" || s.tipo === "anular_pedido";
+            const propia = anulacion && s.solicitado_por === miId && !esDueno;
             return (
               <article key={s.id} className="rounded-2xl border-2 border-alerta/50 bg-white p-4 shadow-sm">
                 <div className="flex items-start justify-between gap-2">
@@ -126,7 +129,9 @@ export function ListaSolicitudes({
                   value={notas[s.id] ?? ""}
                   onChange={(e) => setNotas((n) => ({ ...n, [s.id]: e.target.value }))}
                 />
-                {propia ? (
+                {anulacion && !esAdmin ? (
+                  <p className="mt-2 text-sm text-humo">Las anulaciones las aprueba un administrador o el dueño.</p>
+                ) : propia ? (
                   <p className="mt-2 text-sm text-humo">No puedes aprobar tu propia solicitud. Debe hacerlo otro administrador o el dueño.</p>
                 ) : (
                   <div className="mt-3 grid grid-cols-2 gap-2">

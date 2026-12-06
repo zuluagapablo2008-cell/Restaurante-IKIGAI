@@ -52,14 +52,15 @@ con la opción "Agregar a la pantalla de inicio".
   Al aceptar sale la comanda para cocina
 - Al marcar listo se abre la factura en vista previa. Se puede corregir nombre,
   dirección, forma de pago y notas, y volver a imprimir, sin cerrar el pedido.
-  El valor del domicilio solo lo cambia un administrador o el dueño, con motivo.
+  El valor del domicilio lo cambia caja con motivo.
   Cada corrección e impresión queda en la auditoría
 - Cobro con propina sugerida del 10%, pagos divididos y cálculo de cambio
 - Apertura y cierre de caja con conteo por billetes, propinas por mesero y diferencia.
   Fuera del cierre ciego muestra el cuadre de efectivo: ventas más ingresos menos
   egresos más base
 - Tiempos del plato: entrada, fuerte, postre y bebida. La comanda sale agrupada por tiempo
-- Cortesías con aprobación: el producto queda en $0 y sale en el informe de cortesías
+- Cortesías: caja las da de una y aprueba las que piden los meseros. El producto queda
+  en $0 y sale en el informe de cortesías
 - Separar cuenta en la misma mesa para cobrar aparte, unir cuentas y cambiar el número
   de personas. Todo queda en la auditoría
 - Precuenta y recibo con el formato del restaurante: datos del negocio, mesero, cliente,
@@ -84,12 +85,12 @@ con la opción "Agregar a la pantalla de inicio".
   salen al frente y los demás quedan en Más informes, filtros, totales, gráfica e impresión. El Excel
   de cada uno trae índice, resumen con fórmulas, cancelaciones, venta acumulada y
   formas de pago conectadas
-- Presencia: entrada y salida con clave. Caja agrega personas nuevas, que marcan desde
-  el primer día pero reciben propina solo cuando administración las aprueba. Muestra
+- Presencia: entrada y salida con clave. Caja agrega y edita personas con su propina y
+  peso, y quedan listas desde el primer turno. Muestra
   quién está adentro y afuera, la propina de hoy de cada uno, el registro de cualquier
   día y un aviso cuando alguien parece haber olvidado marcar la salida
-- Eventos: para ferias como Sushi Master. Administración crea el evento con sus productos,
-  lo activa y sus productos salen primero en la carta de caja. Toda venta con ellos queda
+- Eventos: para ferias como Sushi Master. Caja crea el evento con Crear nuevo evento desde
+  Eventos, Mesas o Carta, con sus productos, lo activa y sus productos salen primero en la carta de caja. Toda venta con ellos queda
   marcada y el evento tiene sus propios informes con impresión y Excel. También suman en
   los informes generales y en Ventas por evento
 - Propinas del equipo: cada propina se reparte solo entre quienes estuvieron presentes
@@ -117,9 +118,14 @@ Esto fue lo que pidió Daniel. Las reglas viven en la base de datos, así que no
 pueden saltar desde el navegador ni con conocimientos técnicos.
 
 - Nadie puede borrar un pedido, un producto de un pedido ni un pago. Solo se anulan
-- Un mesero o cajero que quiere anular un producto, una cuenta o hacer un descuento
-  crea una solicitud. Un administrador o el dueño la aprueba o la rechaza
-- Nadie puede aprobar su propia solicitud, salvo el dueño
+- El restaurante vive solo: caja maneja carta, productos nuevos, eventos, personas,
+  descuentos, cortesías, tablas, parámetros y liquidación de propinas sin esperar a los dueños
+- Con los dueños y administración quedan solo las anulaciones: de productos, de cuentas,
+  de documentos de caja, de bonos, de liquidaciones de propinas y las devoluciones.
+  También el tablero en vivo, la auditoría y los informes de utilidad
+- Un mesero que quiere un descuento o una cortesía crea una solicitud que aprueba caja.
+  Una anulación la aprueba solo un administrador o el dueño
+- Nadie puede aprobar su propia anulación, salvo el dueño
 - Si lo anulado ya estaba en cocina, se imprime un aviso de anulación para cocina
 - Una cuenta con solicitudes pendientes no se puede cobrar
 - Un pedido ya cobrado no se puede anular
@@ -134,8 +140,8 @@ pueden saltar desde el navegador ni con conocimientos técnicos.
 | Rol | Puede |
 | --- | --- |
 | Mesero | Solo mesas: abrir, tomar pedidos, pedir anulaciones y descuentos |
-| Cajero | Lo del mesero, más domicilios de la app, carta y agotados, cobrar, abrir y cerrar caja |
-| Administrador | Lo del cajero, más aprobar solicitudes, ver reportes y auditoría |
+| Cajero | Lo del mesero, más domicilios, carta y productos nuevos, eventos, personas, descuentos, cortesías, tablas, parámetros, propinas, cobrar, abrir y cerrar caja |
+| Administrador | Lo del cajero, más aprobar anulaciones y devoluciones, ver utilidad y auditoría |
 | Dueño | Todo, más personal y ajustes |
 
 ## Tecnología

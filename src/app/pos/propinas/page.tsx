@@ -128,8 +128,8 @@ const PRESETS = [
 export default function PaginaPropinas() {
   const { supabase, puedeCobrar, esAdmin, perfil, personal } = usePersonalConNombres();
   const { parametros, formasPago } = useDatosPOS();
-  const cfg = (parametros.propinas ?? {}) as { modo?: string; liquida_caja?: boolean };
-  const puedeLiquidar = esAdmin || (cfg.liquida_caja === true && puedeCobrar);
+  const cfg = (parametros.propinas ?? {}) as { modo?: string };
+  const puedeLiquidar = puedeCobrar;
   const enc = encabezadoDe(parametros);
 
   const [desde, setDesde] = useState(() => preset("hoy")[0]);
@@ -321,7 +321,7 @@ export default function PaginaPropinas() {
             <p className="font-bold">Regla: {modo.titulo}</p>
             <p className="mt-1 text-sm text-humo">{modo.texto} Si alguien tiene peso 2, recibe el doble que quien tiene peso 1.</p>
           </div>
-          {esAdmin && (
+          {puedeCobrar && (
             <Link href="/pos/parametros/propinas" className="text-sm font-semibold text-oro-oscuro hover:underline">
               Cambiar regla
             </Link>
@@ -343,7 +343,7 @@ export default function PaginaPropinas() {
           </div>
           {datos.sin_repartir > 0 && (
             <p className="mb-4 rounded-xl bg-peligro/10 p-3 text-sm text-peligro">
-              Hay propinas de órdenes en las que nadie tenía la presencia marcada. Un administrador debe corregir la presencia en la pantalla de Presencia para
+              Hay propinas de órdenes en las que nadie tenía la presencia marcada. Caja debe corregir la presencia en la pantalla de Presencia para
               que se repartan.
             </p>
           )}

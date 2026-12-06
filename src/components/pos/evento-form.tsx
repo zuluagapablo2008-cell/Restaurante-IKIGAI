@@ -30,7 +30,7 @@ const hoyISO = () => new Date().toLocaleDateString("en-CA", { timeZone: "America
 let n = 0;
 const nueva = (nombre = ""): Linea => ({ clave: `l${++n}`, id: null, nombre, descripcion: "", precio: "", costo: "" });
 
-// Crear o editar un evento con sus productos. Solo administración
+// Crear o editar un evento con sus productos. Lo hace caja sin esperar a los dueños
 export function FormularioEvento({
   evento,
   productos,
@@ -104,7 +104,7 @@ export function FormularioEvento({
   }
 
   return (
-    <Modal abierto alCerrar={alCerrar} titulo={evento ? `Editar ${evento.nombre}` : "Nuevo evento"} ancho="max-w-3xl">
+    <Modal abierto alCerrar={alCerrar} titulo={evento ? `Editar ${evento.nombre}` : "Crear nuevo evento"} ancho="max-w-3xl">
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo etiqueta="Nombre del evento" placeholder="Sushi Master 2026" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
         <Campo etiqueta="Lugar" placeholder="Plaza Mayor, Medellín" value={f.lugar} onChange={(e) => setF({ ...f, lugar: e.target.value })} />

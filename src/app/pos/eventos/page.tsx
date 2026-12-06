@@ -14,7 +14,7 @@ import type { Evento } from "@/lib/tipos";
 type Cifras = { id: number; pedidos: number; unidades: number; ventas: number; propinas: number };
 
 export default function PaginaEventos() {
-  const { supabase, puedeCobrar, esAdmin } = usePersonal();
+  const { supabase, puedeCobrar } = usePersonal();
   const router = useRouter();
   const [eventos, setEventos] = useState<Evento[] | null>(null);
   const [cifras, setCifras] = useState<Record<number, Cifras>>({});
@@ -35,6 +35,15 @@ export default function PaginaEventos() {
   }, [cargar]);
   useTiempoReal(supabase, ["eventos", "pedidos"], cargar);
 
+  // Desde la carta o el inicio se llega con ?nuevo=1 para abrir el formulario de una
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("nuevo") === "1") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNuevo(true);
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+    }
+  }, []);
+
   if (!puedeCobrar) return <SinPermiso />;
   if (!eventos) return <Cargando />;
 
@@ -50,18 +59,23 @@ export default function PaginaEventos() {
         titulo="Eventos"
         texto="Ferias como Sushi Master con sus propios productos. Mientras un evento está activo sus productos salen primero en la carta de caja, y cada venta queda marcada para ver sus informes aparte."
       >
-        {esAdmin && (
-          <Boton variante="oro" onClick={() => setNuevo(true)}>
-            + Nuevo evento
-          </Boton>
-        )}
+        <Boton variante="oro" onClick={() => setNuevo(true)}>
+          + Crear nuevo evento
+        </Boton>
       </Encabezado>
 
+      <button
+        onClick={() => setNuevo(true)}
+        className="mb-6 flex w-full flex-col items-center justify-center gap-1 rounded-3xl border-2 border-dashed border-oro/60 bg-oro/5 p-6 text-center transition hover:border-oro hover:bg-oro/10"
+      >
+        <span className="titulo text-3xl text-oro-oscuro">+ Crear nuevo evento</span>
+        <span className="max-w-xl text-sm text-humo">
+          Ponle el nombre, en qué consiste, las fechas y los productos que van a vender. Por ejemplo el sushi solo, con Coca-Cola y con cerveza.
+        </span>
+      </button>
+
       {eventos.length === 0 ? (
-        <Vacio
-          titulo="Todavía no hay eventos"
-          texto={esAdmin ? "Crea el primero con su nombre, fechas y los productos que se van a vender." : "Administración crea los eventos."}
-        />
+        <Vacio titulo="Todavía no hay eventos" texto="Cuando crees uno aparece aquí con sus ventas, órdenes y propinas." />
       ) : (
         grupos.map(([titulo, lista]) =>
           lista.length ? (

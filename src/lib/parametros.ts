@@ -1,5 +1,5 @@
 // Parámetros de la caja por sección. Se guardan en la tabla parametros
-// como un objeto por sección y solo administración los cambia.
+// como un objeto por sección. Los cambia caja y quedan en la auditoría.
 import type { DefTabla } from "./tablas";
 
 export interface CampoParametro {
@@ -114,7 +114,6 @@ export const SECCIONES: SeccionParametros[] = [
         tipo: "numero",
         ayuda: "0 cuenta a cualquiera que haya estado aunque sea un momento",
       },
-      { clave: "liquida_caja", etiqueta: "Caja también puede liquidar y pagar propinas", tipo: "booleano", ayuda: "Si está apagado solo administración liquida" },
     ],
     preguntas: [
       "¿La propina se reparte entre todos los que estuvieron durante la orden o solo los que estaban al cobrar?",

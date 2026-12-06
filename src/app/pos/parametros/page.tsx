@@ -5,8 +5,8 @@ import { Encabezado, Mosaico, SinPermiso } from "@/components/pos/menu-caja";
 import { RESOLUCIONES, SECCIONES } from "@/lib/parametros";
 
 export default function PaginaParametros() {
-  const { esAdmin } = usePersonal();
-  if (!esAdmin) return <SinPermiso texto="Solo administración cambia los parámetros" />;
+  const { puedeCobrar } = usePersonal();
+  if (!puedeCobrar) return <SinPermiso texto="Solo caja cambia los parámetros" />;
   return (
     <div className="mx-auto max-w-6xl p-3 sm:p-5">
       <Encabezado titulo="Parámetros" texto="Cómo se comporta la caja. Cada cambio queda en la auditoría con quién lo hizo." />

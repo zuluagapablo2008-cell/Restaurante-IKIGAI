@@ -14,7 +14,7 @@ import { mensajeError } from "@/lib/supabase";
 
 export default function PaginaSeccion() {
   const { seccion } = useParams<{ seccion: string }>();
-  const { supabase, esAdmin } = usePersonal();
+  const { supabase, puedeCobrar } = usePersonal();
   const { parametros, recargar } = useDatosPOS();
   const def = SECCIONES.find((s) => s.clave === seccion);
   const [valores, setValores] = useState<Record<string, unknown>>({});
@@ -25,7 +25,7 @@ export default function PaginaSeccion() {
     if (def) setValores({ ...(parametros[def.clave] ?? {}) });
   }, [def, parametros]);
 
-  if (!esAdmin) return <SinPermiso texto="Solo administración cambia los parámetros" />;
+  if (!puedeCobrar) return <SinPermiso texto="Solo caja cambia los parámetros" />;
   const volver = { href: "/pos/parametros", texto: "Parámetros" };
 
   if (seccion === "resoluciones") {

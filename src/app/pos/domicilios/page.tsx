@@ -22,7 +22,7 @@ const COLUMNAS: { estado: Pedido["estado"]; titulo: string }[] = [
 ];
 
 export default function PaginaDomicilios() {
-  const { supabase, perfil, puedeCobrar, esAdmin } = usePersonal();
+  const { supabase, perfil, puedeCobrar } = usePersonal();
   const { pedidos, config, noLeidos, cargado, recargar } = useDatosPOS();
   const ahora = useAhora();
   const [items, setItems] = useState<Record<number, PedidoItem[]>>({});
@@ -285,7 +285,7 @@ export default function PaginaDomicilios() {
         </Boton>
       </Modal>
 
-      <ModalFactura supabase={supabase} pedidoId={factura} config={config} esAdmin={esAdmin} alCerrar={() => setFactura(null)} alCambiar={recargar} />
+      <ModalFactura supabase={supabase} pedidoId={factura} config={config} esAdmin={puedeCobrar} alCerrar={() => setFactura(null)} alCambiar={recargar} />
 
       {cobrar && (
         <ModalCobrar

@@ -11,7 +11,7 @@ export default function PaginaTablas() {
     <div className="mx-auto max-w-6xl p-3 sm:p-5">
       <Encabezado
         titulo="Tablas principales"
-        texto="La información base que usan la caja, las facturas y los informes. Caja consulta y crea terceros. Lo demás lo cambia administración."
+        texto="La información base que usan la caja, las facturas y los informes. Caja las consulta y las cambia. Cada cambio queda en la auditoría."
       />
       <div className="mb-4 flex flex-wrap gap-3 text-xs text-humo">
         {Object.entries(TIPO_TABLA).map(([k, v]) => (

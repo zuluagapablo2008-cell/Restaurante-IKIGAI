@@ -227,7 +227,7 @@ function EditarFactura({
             value={costo}
             disabled={!esAdmin}
             onChange={(e) => setCosto(e.target.value === "" ? "" : Number(e.target.value))}
-            ayuda={esAdmin ? "Cambiarlo queda en la auditoría con el motivo" : "Solo un administrador o el dueño puede cambiar este valor"}
+            ayuda={esAdmin ? "Cambiarlo queda en la auditoría con el motivo" : "Solo caja puede cambiar este valor"}
           />
           {cambiaCosto && <Campo className="mt-2" etiqueta="Motivo del cambio" value={motivo} onChange={(e) => setMotivo(e.target.value)} required minLength={3} />}
         </div>

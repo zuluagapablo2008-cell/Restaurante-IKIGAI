@@ -182,7 +182,7 @@ export default function PaginaEvento() {
         <Boton variante="secundario" onClick={excel}>
           Excel
         </Boton>
-        {esAdmin && (
+        {puedeCobrar && (
           <>
             <Boton variante="secundario" onClick={() => setEditando(true)}>
               Editar
@@ -202,7 +202,7 @@ export default function PaginaEvento() {
 
       {e.estado === "preparacion" && (
         <div className="mb-4 rounded-2xl bg-oro/10 p-3 text-sm">
-          El evento está en preparación. Sus productos todavía no salen en caja.{esAdmin ? " Tócale Activar cuando empiece." : ""}
+          El evento está en preparación. Sus productos todavía no salen en caja. Tócale Activar cuando empiece.
         </div>
       )}
       {r.abiertas > 0 && (
@@ -233,7 +233,7 @@ export default function PaginaEvento() {
 
       <h2 className="mb-2 text-sm font-bold uppercase tracking-widest text-humo">Productos del evento</h2>
       {enVenta.length === 0 ? (
-        <Vacio titulo="Sin productos" texto={esAdmin ? "Tócale Editar para agregarlos." : undefined} />
+        <Vacio titulo="Sin productos" texto="Tócale Editar para agregarlos." />
       ) : (
         <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {enVenta.map((p) => {

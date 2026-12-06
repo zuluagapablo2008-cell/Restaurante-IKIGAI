@@ -363,7 +363,7 @@ export default function PaginaPedido() {
                 </li>
               ))}
             </ul>
-            {esAdmin && (
+            {puedeCobrar && (
               <Link href="/pos/solicitudes" className="mt-2 inline-block font-semibold underline">
                 Revisar y aprobar
               </Link>
@@ -563,7 +563,7 @@ export default function PaginaPedido() {
       <ModalCortesia
         item={cortesiaItem}
         alCerrar={() => setCortesiaItem(null)}
-        esAdmin={esAdmin}
+        directo={puedeCobrar}
         alEnviar={async (motivo, cantidad) => {
           const { error } = await supabase.rpc("solicitar_cortesia", {
             p_item_id: cortesiaItem!.id,
@@ -571,7 +571,7 @@ export default function PaginaPedido() {
             p_cantidad: cantidad,
           });
           if (error) return avisar(mensajeError(error), "error");
-          avisar(esAdmin ? "Cortesía aplicada" : "Cortesía enviada. Un administrador debe aprobarla");
+          avisar(puedeCobrar ? "Cortesía aplicada" : "Cortesía enviada. Caja debe aprobarla");
           setCortesiaItem(null);
           cargar();
         }}
@@ -662,12 +662,12 @@ export default function PaginaPedido() {
         abierto={modal === "descuento"}
         alCerrar={() => setModal(null)}
         subtotal={pedido.subtotal}
-        esAdmin={esAdmin}
+        directo={puedeCobrar}
         alEnviar={async (monto, motivo) => {
           const { error } = await supabase.rpc("solicitar_descuento", { p_pedido_id: pedidoId, p_monto: monto, p_motivo: motivo });
           if (error) return avisar(mensajeError(error), "error");
           setModal(null);
-          avisar(esAdmin ? "Descuento aplicado" : "Descuento enviado para aprobación");
+          avisar(puedeCobrar ? "Descuento aplicado" : "Descuento enviado a caja para aprobación");
           cargar();
         }}
       />
@@ -845,13 +845,13 @@ function ModalDescuento({
   abierto,
   alCerrar,
   subtotal,
-  esAdmin,
+  directo,
   alEnviar,
 }: {
   abierto: boolean;
   alCerrar: () => void;
   subtotal: number;
-  esAdmin: boolean;
+  directo: boolean;
   alEnviar: (monto: number, motivo: string) => Promise<void>;
 }) {
   const [porcentaje, setPorcentaje] = useState<number | null>(10);
@@ -862,7 +862,7 @@ function ModalDescuento({
   return (
     <Modal abierto={abierto} alCerrar={alCerrar} titulo="Descuento">
       <p className="mb-3 text-sm text-humo">
-        {esAdmin ? "Se aplica de inmediato." : "Un administrador o el dueño debe aprobarlo antes de cobrar."}
+        {directo ? "Se aplica de inmediato y queda en la auditoría." : "Caja debe aprobarlo antes de cobrar."}
       </p>
       <div className="grid grid-cols-4 gap-2">
         {[5, 10, 15, 20].map((p) => (
@@ -900,7 +900,7 @@ function ModalDescuento({
           setMotivo("");
         }}
       >
-        {esAdmin ? "Aplicar" : "Solicitar"} descuento de {cop(valor)}
+        {directo ? "Aplicar" : "Solicitar"} descuento de {cop(valor)}
       </Boton>
     </Modal>
   );
@@ -910,12 +910,12 @@ function ModalCortesia({
   item,
   alCerrar,
   alEnviar,
-  esAdmin,
+  directo,
 }: {
   item: PedidoItem | null;
   alCerrar: () => void;
   alEnviar: (motivo: string, cantidad: number) => Promise<void>;
-  esAdmin: boolean;
+  directo: boolean;
 }) {
   const [motivo, setMotivo] = useState("");
   const [cantidad, setCantidad] = useState(1);
@@ -932,7 +932,7 @@ function ModalCortesia({
         <div className="space-y-3">
           <p className="text-sm text-humo">
             El producto queda en la cuenta en $0 y sale en el informe de cortesías.{" "}
-            {esAdmin ? "Como administrador se aplica de inmediato." : "Un administrador o el dueño debe aprobarla."}
+            {directo ? "Se aplica de inmediato y queda en la auditoría." : "Caja debe aprobarla."}
           </p>
           {item.cantidad > 1 && (
             <div className="flex items-center gap-3">
@@ -967,7 +967,7 @@ function ModalCortesia({
               setEnviando(false);
             }}
           >
-            {esAdmin ? "Dar cortesía" : "Solicitar cortesía"} de {cop(item.precio_unitario * cantidad)}
+            {directo ? "Dar cortesía" : "Solicitar cortesía"} de {cop(item.precio_unitario * cantidad)}
           </Boton>
         </div>
       )}

@@ -24,7 +24,7 @@ interface Propio {
 
 // Precio propio por plato en cada lista. Manda sobre el ajuste general
 export function PreciosPorProducto() {
-  const { supabase, esAdmin } = usePersonal();
+  const { supabase, puedeCobrar } = usePersonal();
   const [listas, setListas] = useState<Lista[]>([]);
   const [listaId, setListaId] = useState<number | null>(null);
   const [productos, setProductos] = useState<Producto[]>([]);
@@ -129,7 +129,7 @@ export function PreciosPorProducto() {
                 <td className="p-2 text-right">
                   <input
                     type="number"
-                    disabled={!esAdmin}
+                    disabled={!puedeCobrar}
                     className="w-28 rounded-lg border border-arena px-2 py-1 text-right"
                     defaultValue={propios[p.id]?.precio ?? ""}
                     onBlur={(e) => guardar(p, "precio", e.target.value)}
@@ -139,7 +139,7 @@ export function PreciosPorProducto() {
                   {p.precio_medio !== null && (
                     <input
                       type="number"
-                      disabled={!esAdmin}
+                      disabled={!puedeCobrar}
                       className="w-28 rounded-lg border border-arena px-2 py-1 text-right"
                       defaultValue={propios[p.id]?.precio_medio ?? ""}
                       onBlur={(e) => guardar(p, "precio_medio", e.target.value)}

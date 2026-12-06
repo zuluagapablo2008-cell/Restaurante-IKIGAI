@@ -154,7 +154,11 @@ async function main() {
   let itemsP = (await caja.from("pedido_items").select("*").eq("pedido_id", pp).order("id")).data as any[];
   const sc = await rpc(laura, "solicitar_cortesia", { p_item_id: itemsP[1].id, p_motivo: "Cumpleaños", p_cantidad: 1 });
   await rpc(laura, "resolver_solicitud", { p_id: sc, p_aprobar: true }, false);
-  await rpc(admin, "resolver_solicitud", { p_id: sc, p_aprobar: true });
+  await rpc(caja, "resolver_solicitud", { p_id: sc, p_aprobar: true });
+  // Las anulaciones siguen con administración: caja no las aprueba
+  const sa = await rpc(laura, "solicitar_anulacion_item", { p_item_id: itemsP[0].id, p_motivo: "Se equivocó de plato", p_cantidad: 1 });
+  await rpc(caja, "resolver_solicitud", { p_id: sa, p_aprobar: true }, false);
+  await rpc(admin, "resolver_solicitud", { p_id: sa, p_aprobar: false, p_nota: "Se queda" });
   itemsP = (await caja.from("pedido_items").select("*").eq("pedido_id", pp).order("id")).data as any[];
   const cortesias = itemsP.filter((i) => i.cortesia && i.precio_unitario === 0);
   if (cortesias.length !== 1 || cortesias[0].cantidad !== 1) { fallos++; console.log("FALLA cortesía", itemsP); } else console.log("cortesía ok:", cortesias[0].nombre);
@@ -186,12 +190,13 @@ async function main() {
   if (suma(partes) !== 10001 || !(parte("Ana Prueba") < parte("Beto Prueba"))) { fallos++; console.log("FALLA modo proporcional"); }
   await modo("durante");
   // Liquidación
-  await rpc(caja, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" }, false);
-  const liq = await rpc(admin, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" });
+  await rpc(laura, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" }, false);
+  const liq = await rpc(caja, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" });
   console.log("liquidación:", liq?.id, liq?.total, liq?.detalle?.map((d: any) => `${d.nombre} ${d.valor} E-${d.egreso}`).join(", "));
   await rpc(admin, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" }, false);
   const rep = await rpc(caja, "reparto_propinas", { p_desde: desde, p_hasta: hasta });
   if (rep.pendiente !== 0 || rep.liquidado !== rep.total) { fallos++; console.log("FALLA liquidado", rep.pendiente, rep.liquidado, rep.total); }
+  await rpc(caja, "anular_liquidacion_propinas", { p_id: liq.id, p_motivo: "Prueba de anulación" }, false);
   await rpc(admin, "anular_liquidacion_propinas", { p_id: liq.id, p_motivo: "Prueba de anulación" });
   const liq2 = await rpc(admin, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "ninguna" });
   console.log("liquidación sin caja:", liq2?.total, liq2?.detalle?.every((d: any) => !d.movimiento_id));
@@ -209,17 +214,17 @@ async function main() {
     { nombre: "Sushi Master con Coca-Cola", precio: 30000, costo: 11000 },
     { nombre: "Sushi Master con cerveza", precio: 33000, costo: 12500 },
   ];
-  await rpc(caja, "guardar_evento", { p_id: null, p_nombre: "Sushi Master", p_descripcion: "Feria", p_lugar: "Plaza Mayor", p_desde: "2026-12-01", p_hasta: "2026-12-08", p_meta: 0, p_productos: prodsEv }, false);
-  const ev = await rpc(admin, "guardar_evento", { p_id: null, p_nombre: "Sushi Master", p_descripcion: "Feria de sushi", p_lugar: "Plaza Mayor", p_desde: "2026-12-01", p_hasta: "2026-12-08", p_meta: 500000, p_productos: prodsEv });
+  await rpc(laura, "guardar_evento", { p_id: null, p_nombre: "Sushi Master", p_descripcion: "Feria", p_lugar: "Plaza Mayor", p_desde: "2026-12-01", p_hasta: "2026-12-08", p_meta: 0, p_productos: prodsEv }, false);
+  const ev = await rpc(caja, "guardar_evento", { p_id: null, p_nombre: "Sushi Master", p_descripcion: "Feria de sushi", p_lugar: "Plaza Mayor", p_desde: "2026-12-01", p_hasta: "2026-12-08", p_meta: 500000, p_productos: prodsEv });
   let pe = (await caja.from("productos").select("*").eq("evento_id", ev).order("orden")).data as any[];
   console.log("evento:", ev, "productos:", pe.map((x) => `${x.nombre} activo=${x.activo}`).join(", "));
   const llevar = mesas.find((m) => m.tipo === "llevar")!.id;
   const pe1 = await rpc(laura, "abrir_pedido", { p_mesa_id: llevar });
   await rpc(laura, "enviar_a_cocina", { p_pedido_id: pe1, p_items: [{ producto_id: pe[0].id, cantidad: 1 }] }, false);
   await rpc(laura, "cambiar_estado_evento", { p_id: ev, p_estado: "activo" }, false);
-  await rpc(admin, "cambiar_estado_evento", { p_id: ev, p_estado: "activo" });
+  await rpc(caja, "cambiar_estado_evento", { p_id: ev, p_estado: "activo" });
   await rpc(laura, "enviar_a_cocina", { p_pedido_id: pe1, p_items: [{ producto_id: pe[0].id, cantidad: 2 }, { producto_id: pe[2].id, cantidad: 1 }, { producto_id: prods[0].id, cantidad: 1 }] });
-  await rpc(admin, "cambiar_estado_evento", { p_id: ev, p_estado: "cerrado" }, false);
+  await rpc(caja, "cambiar_estado_evento", { p_id: ev, p_estado: "cerrado" }, false);
   const pedE = (await caja.from("pedidos").select("*").eq("id", pe1).single()).data as any;
   if (pedE.evento_id !== ev) { fallos++; console.log("FALLA pedido sin evento", pedE.evento_id); }
   await rpc(caja, "cobrar_pedido", { p_pedido_id: pe1, p_propina: 3000, p_pagos: [{ metodo: "efectivo", monto: pedE.subtotal + 3000 }] });
@@ -229,24 +234,27 @@ async function main() {
   if (ie.resumen.ventas !== esperado || ie.resumen.pedidos !== 1 || ie.resumen.unidades_evento !== 3 || ie.propinas.reduce((a: number, x: any) => a + x.valor, 0) !== 3000) { fallos++; console.log("FALLA informe evento", esperado); }
   const ive = await rpc(caja, "informe", { p_tipo: "ventas_evento", p_desde: desde, p_hasta: hasta, p_filtros: {} });
   console.log("ventas por evento:", JSON.stringify(ive));
-  await rpc(admin, "guardar_evento", { p_id: ev, p_nombre: "Sushi Master 2026", p_descripcion: "Feria de sushi", p_lugar: "Plaza Mayor", p_desde: "2026-12-01", p_hasta: "2026-12-08", p_meta: 500000, p_productos: [{ ...prodsEv[0], id: pe[0].id, precio: 26000 }, { ...prodsEv[2], id: pe[2].id }] });
+  await rpc(caja, "guardar_evento", { p_id: ev, p_nombre: "Sushi Master 2026", p_descripcion: "Feria de sushi", p_lugar: "Plaza Mayor", p_desde: "2026-12-01", p_hasta: "2026-12-08", p_meta: 500000, p_productos: [{ ...prodsEv[0], id: pe[0].id, precio: 26000 }, { ...prodsEv[2], id: pe[2].id }] });
   pe = (await caja.from("productos").select("*").eq("evento_id", ev).order("id")).data as any[];
   console.log("tras editar:", pe.map((x) => `${x.nombre} ${x.precio} activo=${x.activo}`).join(", "));
   if (pe[1].activo || !pe[0].activo || pe[0].precio !== 26000) { fallos++; console.log("FALLA editar evento"); }
-  await rpc(admin, "cambiar_estado_evento", { p_id: ev, p_estado: "cerrado" });
+  await rpc(caja, "cambiar_estado_evento", { p_id: ev, p_estado: "cerrado" });
   pe = (await caja.from("productos").select("*").eq("evento_id", ev)).data as any[];
   if (pe.some((x) => x.activo)) { fallos++; console.log("FALLA productos activos tras cerrar"); }
   await rpc(caja, "_informe_filtros", { p_tipo: "ventas_hora", p_desde: desde, p_hasta: hasta, p_filtros: {} }, false);
-  // Persona nueva desde caja: queda por aprobar y sin propina
+  // Persona nueva desde caja: queda lista de una, con propina
   const tN = await rpc(caja, "guardar_trabajador", { p_id: null, p_nombre: "Nuevo Caja", p_cargo: "Mesero", p_clave: "4444", p_participa: true });
-  let tNr = (await caja.from("trabajadores").select("*").eq("id", tN).single()).data as any;
-  console.log("persona de caja:", tNr.aprobado, tNr.participa_propinas);
-  if (tNr.aprobado || tNr.participa_propinas) { fallos++; console.log("FALLA persona por aprobar"); }
-  await rpc(caja, "guardar_trabajador", { p_id: tN, p_nombre: "Nuevo Caja", p_cargo: "Mesero", p_peso: 5 }, false);
-  await rpc(caja, "aprobar_trabajador", { p_id: tN, p_aprobar: true }, false);
-  await rpc(admin, "aprobar_trabajador", { p_id: tN, p_aprobar: true, p_participa: true, p_peso: 1 });
-  tNr = (await caja.from("trabajadores").select("*").eq("id", tN).single()).data as any;
-  if (!tNr.aprobado || !tNr.participa_propinas) { fallos++; console.log("FALLA aprobar persona"); }
+  await rpc(laura, "guardar_trabajador", { p_id: tN, p_nombre: "Nuevo Caja", p_cargo: "Mesero", p_peso: 5 }, false);
+  await rpc(caja, "guardar_trabajador", { p_id: tN, p_nombre: "Nuevo Caja", p_cargo: "Mesero", p_peso: 2, p_telefono: "3001234567" });
+  const tNr = (await caja.from("trabajadores").select("*").eq("id", tN).single()).data as any;
+  console.log("persona de caja:", tNr.aprobado, tNr.participa_propinas, tNr.peso);
+  if (!tNr.aprobado || !tNr.participa_propinas || Number(tNr.peso) !== 2) { fallos++; console.log("FALLA persona desde caja"); }
+  // Caja cambia costo de un plato y una mesa
+  const upd = await caja.from("productos").update({ costo: 7777 }).eq("id", prods[0].id);
+  if (upd.error) { fallos++; console.log("FALLA costo desde caja", upd.error.message); }
+  const mx = mesas.find((m) => m.tipo !== "llevar")!;
+  const mz = await caja.from("mesas").update({ zona: mx.zona }).eq("id", mx.id);
+  if (mz.error) { fallos++; console.log("FALLA mesa desde caja", mz.error.message); }
   // cierre
   const cierre = await rpc(caja, "cerrar_caja", { p_efectivo_contado: 100000, p_declarado: { efectivo: 100000 } });
   console.log("cierre esperado/dif:", cierre.efectivo_esperado, cierre.diferencia, JSON.stringify(cierre.resumen).slice(0, 300));

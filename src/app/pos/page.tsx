@@ -99,6 +99,16 @@ export default function PaginaMesas() {
             {ocupadas} de {mesas.filter((m) => m.tipo === "mesa").length} ocupadas
           </p>
         </div>
+        {puedeCobrar && (
+          <div className="flex flex-wrap gap-2">
+            <Link href="/pos/eventos?nuevo=1" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-oro-oscuro shadow-sm ring-1 ring-arena hover:ring-oro">
+              + Crear nuevo evento
+            </Link>
+            <Link href="/pos/carta" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold shadow-sm ring-1 ring-arena hover:ring-oro">
+              Carta y productos
+            </Link>
+          </div>
+        )}
         {perfil.rol === "mesero" && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={soloMias} onChange={(e) => setSoloMias(e.target.checked)} className="h-4 w-4 accent-oro" />

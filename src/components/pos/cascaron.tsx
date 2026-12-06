@@ -20,7 +20,7 @@ export function CascaronPOS({ children }: { children: ReactNode }) {
 }
 
 function Marco({ children }: { children: ReactNode }) {
-  const { supabase, perfil, salir, puedeCobrar, esAdmin } = usePersonal();
+  const { supabase, perfil, salir, puedeCobrar } = usePersonal();
   const { pedidos, solicitudes, caja, noLeidos, devolucionesPendientes } = useDatosPOS();
   const ruta = usePathname();
   const impresion = useEstacionImpresion();
@@ -42,9 +42,9 @@ function Marco({ children }: { children: ReactNode }) {
           { href: "/pos/tablas", texto: "Tablas", insignia: 0 },
         ]
       : []),
-    ...(esAdmin ? [{ href: "/pos/parametros", texto: "Parámetros", insignia: 0 }] : []),
+    ...(puedeCobrar ? [{ href: "/pos/parametros", texto: "Parámetros", insignia: 0 }] : []),
     { href: "/pos/presencia", texto: "Presencia", insignia: 0, extra: ["/pos/propinas"] },
-    ...(esAdmin
+    ...(puedeCobrar
       ? [{ href: "/pos/solicitudes", texto: "Aprobar", insignia: solicitudes.length + devolucionesPendientes, alerta: solicitudes.length + devolucionesPendientes > 0 }]
       : []),
   ];

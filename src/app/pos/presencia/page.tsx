@@ -6,7 +6,7 @@ import { usePersonal } from "@/components/acceso-personal";
 import { avisar } from "@/components/avisos";
 import { Dato, Encabezado } from "@/components/pos/menu-caja";
 import { AreaTexto, Boton, Campo, Insignia, Interruptor, Modal, Selector, Tarjeta, Vacio } from "@/components/ui";
-import { cop, duracion, fechaCorta, hora, inicioDelDia, minutosDesde } from "@/lib/formato";
+import { cop, duracion, hora, inicioDelDia, minutosDesde } from "@/lib/formato";
 import { useTiempoReal } from "@/lib/hooks";
 import { mensajeError } from "@/lib/supabase";
 import type { Asistencia, Perfil, Trabajador } from "@/lib/tipos";
@@ -20,10 +20,16 @@ function aCampo(iso: string | null) {
 }
 const deCampo = (v: string) => (v ? new Date(`${v}:00-05:00`).toISOString() : null);
 
-type Resultado = { accion?: "entrada" | "salida"; nombre?: string; hora?: string; entrada?: string; error?: string };
+type Resultado = {
+  accion?: "entrada" | "salida";
+  nombre?: string;
+  hora?: string;
+  entrada?: string;
+  error?: string;
+};
 
 export default function PaginaPresencia() {
-  const { supabase, perfil, esAdmin, puedeCobrar } = usePersonal();
+  const { supabase, perfil, puedeCobrar } = usePersonal();
   const [trabajadores, setTrabajadores] = useState<Trabajador[]>([]);
   const [hoy, setHoy] = useState<Asistencia[]>([]);
   const [perfiles, setPerfiles] = useState<Perfil[]>([]);
@@ -32,12 +38,15 @@ export default function PaginaPresencia() {
   const [editando, setEditando] = useState<Trabajador | "nuevo" | null>(null);
   const [corrigiendo, setCorrigiendo] = useState<Asistencia | "nueva" | null>(null);
   const [ahora, setAhora] = useState(() => Date.now());
-  const [misPropinas, setMisPropinas] = useState<{ total: number; ordenes: number; pagado: number } | null>(null);
+  const [misPropinas, setMisPropinas] = useState<{
+    total: number;
+    ordenes: number;
+    pagado: number;
+  } | null>(null);
   const [propinaHoy, setPropinaHoy] = useState<Record<number, number>>({});
   const [buscar, setBuscar] = useState("");
   const [dia, setDia] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" }));
   const [registro, setRegistro] = useState<Asistencia[]>([]);
-  const [aprobando, setAprobando] = useState<Trabajador | null>(null);
   const [verInactivos, setVerInactivos] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -48,12 +57,14 @@ export default function PaginaPresencia() {
       supabase.from("asistencias").select("*").gte("entrada_at", desde),
       // Más las que siguen abiertas desde ayer
       supabase.from("asistencias").select("*").is("salida_at", null),
-      esAdmin ? supabase.from("perfiles").select("*").neq("rol", "cliente").order("nombre") : Promise.resolve({ data: [] }),
+      puedeCobrar ? supabase.from("perfiles").select("*").neq("rol", "cliente").order("nombre") : Promise.resolve({ data: [] }),
       supabase.rpc("mis_propinas", { p_desde: desde, p_hasta: hasta }),
       puedeCobrar ? supabase.rpc("reparto_propinas", { p_desde: desde, p_hasta: hasta }) : Promise.resolve({ data: null }),
     ]);
     setMisPropinas((mp.data as { total: number; ordenes: number; pagado: number } | null) ?? null);
-    const rep = rp.data as { trabajadores: { trabajador_id: number; propinas: number }[] } | null;
+    const rep = rp.data as {
+      trabajadores: { trabajador_id: number; propinas: number }[];
+    } | null;
     setPropinaHoy(Object.fromEntries((rep?.trabajadores ?? []).map((x) => [x.trabajador_id, x.propinas])));
     const todas = new Map<number, Asistencia>();
     for (const x of [...((a.data as Asistencia[]) ?? []), ...((abiertas.data as Asistencia[]) ?? [])]) todas.set(x.id, x);
@@ -61,7 +72,7 @@ export default function PaginaPresencia() {
     setHoy([...todas.values()].sort((x, y) => y.entrada_at.localeCompare(x.entrada_at)));
     setPerfiles((p.data as Perfil[]) ?? []);
     setCargado(true);
-  }, [supabase, esAdmin, puedeCobrar]);
+  }, [supabase, puedeCobrar]);
 
   // Registro de otro día
   const cargarRegistro = useCallback(async () => {
@@ -86,15 +97,21 @@ export default function PaginaPresencia() {
 
   const abiertas = useMemo(() => new Map(hoy.filter((a) => !a.salida_at).map((a) => [a.trabajador_id, a])), [hoy]);
   const activos = trabajadores.filter((t) => t.activo);
-  const porAprobar = activos.filter((t) => t.aprobado === false);
   const q = buscar.trim().toLowerCase();
   const filtrados = activos.filter((t) => !q || t.nombre.toLowerCase().includes(q) || t.cargo.toLowerCase().includes(q));
-  const hoyISO = new Date(ahora).toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+  const hoyISO = new Date(ahora).toLocaleDateString("en-CA", {
+    timeZone: "America/Bogota",
+  });
   const filasRegistro = dia === hoyISO ? hoy : registro;
   const horasHoy = (id: number) =>
     hoy
       .filter((a) => a.trabajador_id === id)
-      .reduce((m, a) => m + Math.max(0, ((a.salida_at ? new Date(a.salida_at).getTime() : ahora) - Math.max(new Date(a.entrada_at).getTime(), inicioDelDia().getTime())) / 60000), 0);
+      .reduce(
+        (m, a) =>
+          m +
+          Math.max(0, ((a.salida_at ? new Date(a.salida_at).getTime() : ahora) - Math.max(new Date(a.entrada_at).getTime(), inicioDelDia().getTime())) / 60000),
+        0,
+      );
   const nombre = (id: number) => trabajadores.find((t) => t.id === id)?.nombre ?? "Trabajador";
   const presentes = activos.filter((t) => abiertas.has(t.id));
   const enPropina = presentes.filter((t) => t.participa_propinas);
@@ -114,7 +131,10 @@ export default function PaginaPresencia() {
           </Link>
         )}
         {puedeCobrar && (
-          <Link href="/pos/informes/asistencia" className="inline-flex rounded-xl border border-arena bg-white px-4 py-2.5 text-sm font-semibold hover:border-oro">
+          <Link
+            href="/pos/informes/asistencia"
+            className="inline-flex rounded-xl border border-arena bg-white px-4 py-2.5 text-sm font-semibold hover:border-oro"
+          >
             Historial de turnos
           </Link>
         )}
@@ -132,39 +152,6 @@ export default function PaginaPresencia() {
         <Dato titulo="Marcaciones hoy" valor={hoy.length} />
       </div>
 
-      {porAprobar.length > 0 && (
-        <Tarjeta className="mb-5 border-2 border-alerta/40 p-4">
-          <p className="font-bold text-alerta">
-            {porAprobar.length === 1 ? "1 persona nueva por aprobar" : `${porAprobar.length} personas nuevas por aprobar`}
-          </p>
-          <p className="mb-3 text-sm text-humo">
-            Las agregó caja. Pueden marcar entrada y salida, pero no reciben propina hasta que administración las apruebe. Al aprobar reciben
-            también las propinas pendientes de los turnos que ya marcaron.
-          </p>
-          <ul className="divide-y divide-arena">
-            {porAprobar.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div>
-                  <p className="font-semibold">{t.nombre}</p>
-                  <p className="text-xs text-humo">
-                    {t.cargo}
-                    {t.telefono ? ` · ${t.telefono}` : ""}
-                    {t.documento ? ` · CC ${t.documento}` : ""}
-                  </p>
-                </div>
-                {esAdmin ? (
-                  <Boton variante="ok" tamano="sm" onClick={() => setAprobando(t)}>
-                    Revisar
-                  </Boton>
-                ) : (
-                  <Insignia color="alerta">Esperando a administración</Insignia>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Tarjeta>
-      )}
-
       {yo && (
         <Tarjeta className="mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
           <div>
@@ -177,7 +164,8 @@ export default function PaginaPresencia() {
                 Tus propinas de hoy <span className="font-bold text-oro-oscuro">{cop(misPropinas.total)}</span>
                 <span className="text-humo">
                   {" "}
-                  en {misPropinas.ordenes} órdenes{misPropinas.pagado ? `, ya te pagaron ${cop(misPropinas.pagado)}` : ""}
+                  en {misPropinas.ordenes} órdenes
+                  {misPropinas.pagado ? `, ya te pagaron ${cop(misPropinas.pagado)}` : ""}
                 </span>
               </p>
             )}
@@ -202,10 +190,12 @@ export default function PaginaPresencia() {
       {activos.length === 0 ? (
         <Vacio titulo="Aún no hay trabajadores" texto={puedeCobrar ? "Tócale Agregar persona para que puedan marcar." : "Pide a caja que te agregue."} />
       ) : (
-        ([
-          ["Adentro ahora", filtrados.filter((t) => abiertas.has(t.id))],
-          ["Afuera", filtrados.filter((t) => !abiertas.has(t.id))],
-        ] as [string, Trabajador[]][]).map(([titulo, lista]) =>
+        (
+          [
+            ["Adentro ahora", filtrados.filter((t) => abiertas.has(t.id))],
+            ["Afuera", filtrados.filter((t) => !abiertas.has(t.id))],
+          ] as [string, Trabajador[]][]
+        ).map(([titulo, lista]) =>
           lista.length ? (
             <section key={titulo} className="mb-5">
               <p className="mb-2 text-xs font-semibold text-humo">
@@ -235,9 +225,7 @@ export default function PaginaPresencia() {
                         </span>
                         {largo && <span className="block text-xs text-alerta">¿Olvidó marcar la salida?</span>}
                         {!a && horasHoy(t.id) > 0 && <span className="block text-xs text-humo">Hoy {duracion(Math.round(horasHoy(t.id)))}</span>}
-                        {t.aprobado === false ? (
-                          <span className="mt-1 block text-xs font-semibold text-alerta">Por aprobar · sin propina</span>
-                        ) : !t.participa_propinas ? (
+                        {!t.participa_propinas ? (
                           <span className="mt-1 block text-xs text-humo">No recibe propina</span>
                         ) : puedeCobrar && prop ? (
                           <span className="mt-1 block text-xs">
@@ -245,7 +233,7 @@ export default function PaginaPresencia() {
                           </span>
                         ) : null}
                       </button>
-                      {esAdmin && (
+                      {puedeCobrar && (
                         <button
                           onClick={() => setEditando(t)}
                           className="absolute right-2 top-2 rounded-lg px-2 py-1 text-xs font-semibold text-humo hover:bg-black/5"
@@ -273,7 +261,7 @@ export default function PaginaPresencia() {
             max={hoyISO}
             onChange={(e) => setDia(e.target.value || hoyISO)}
           />
-          {esAdmin && (
+          {puedeCobrar && (
             <Boton variante="fantasma" tamano="sm" onClick={() => setCorrigiendo("nueva")}>
               + Agregar turno olvidado
             </Boton>
@@ -292,7 +280,7 @@ export default function PaginaPresencia() {
                 <th className="px-3 py-2">Salida</th>
                 <th className="px-3 py-2">Tiempo</th>
                 <th className="px-3 py-2">Notas</th>
-                {esAdmin && <th className="px-3 py-2" />}
+                {puedeCobrar && <th className="px-3 py-2" />}
               </tr>
             </thead>
             <tbody>
@@ -305,15 +293,19 @@ export default function PaginaPresencia() {
                     <td className="px-3 py-2">{a.salida_at ? hora(a.salida_at) : <Insignia color="ok">Adentro</Insignia>}</td>
                     <td className="px-3 py-2">{duracion(Math.max(0, Math.floor((fin - new Date(a.entrada_at).getTime()) / 60000)))}</td>
                     <td className="px-3 py-2 text-xs text-humo">
-                      {a.corregida && <Insignia color="alerta">Corregida</Insignia>} {a.salida_automatica && <Insignia>Salida automática</Insignia>}{" "}
-                      {a.notas}
+                      {a.corregida && <Insignia color="alerta">Corregida</Insignia>} {a.salida_automatica && <Insignia>Salida automática</Insignia>} {a.notas}
                     </td>
-                    {esAdmin && (
+                    {puedeCobrar && (
                       <td className="whitespace-nowrap px-3 py-2 text-right">
                         {!a.salida_at && (
                           <button
                             className="mr-3 text-sm font-semibold text-peligro hover:underline"
-                            onClick={() => setCorrigiendo({ ...a, salida_at: new Date(ahora).toISOString() })}
+                            onClick={() =>
+                              setCorrigiendo({
+                                ...a,
+                                salida_at: new Date(ahora).toISOString(),
+                              })
+                            }
                           >
                             Marcar salida
                           </button>
@@ -331,7 +323,7 @@ export default function PaginaPresencia() {
         </Tarjeta>
       )}
 
-      {esAdmin && (
+      {puedeCobrar && (
         <>
           <div className="mb-2 mt-8 flex items-end justify-between gap-2">
             <h2 className="text-sm font-bold uppercase tracking-widest text-humo">Equipo y peso en la propina</h2>
@@ -357,29 +349,29 @@ export default function PaginaPresencia() {
                 </tr>
               </thead>
               <tbody>
-                {trabajadores.filter((t) => verInactivos || t.activo).map((t) => {
-                  const u = perfiles.find((p) => p.id === t.perfil_id);
-                  return (
-                    <tr key={t.id} className={`border-t border-arena/60 ${t.activo ? "" : "text-humo"}`}>
-                      <td className="px-3 py-2 font-semibold">{t.nombre}</td>
-                      <td className="px-3 py-2">{t.cargo}</td>
-                      <td className="px-3 py-2 text-xs">
-                        {t.telefono ?? ""}
-                        {t.documento ? <span className="block text-humo">CC {t.documento}</span> : null}
-                      </td>
-                      <td className="px-3 py-2">{u ? `${u.nombre} ${u.apellido}`.trim() : "Sin usuario"}</td>
-                      <td className="px-3 py-2">{t.participa_propinas ? `Sí, peso ${Number(t.peso).toLocaleString("es-CO")}` : "No"}</td>
-                      <td className="px-3 py-2">
-                        {!t.activo ? <Insignia>Inactivo</Insignia> : t.aprobado === false ? <Insignia color="alerta">Por aprobar</Insignia> : <Insignia color="ok">Activo</Insignia>}
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <button className="text-sm font-semibold text-oro-oscuro hover:underline" onClick={() => setEditando(t)}>
-                          Editar
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {trabajadores
+                  .filter((t) => verInactivos || t.activo)
+                  .map((t) => {
+                    const u = perfiles.find((p) => p.id === t.perfil_id);
+                    return (
+                      <tr key={t.id} className={`border-t border-arena/60 ${t.activo ? "" : "text-humo"}`}>
+                        <td className="px-3 py-2 font-semibold">{t.nombre}</td>
+                        <td className="px-3 py-2">{t.cargo}</td>
+                        <td className="px-3 py-2 text-xs">
+                          {t.telefono ?? ""}
+                          {t.documento ? <span className="block text-humo">CC {t.documento}</span> : null}
+                        </td>
+                        <td className="px-3 py-2">{u ? `${u.nombre} ${u.apellido}`.trim() : "Sin usuario"}</td>
+                        <td className="px-3 py-2">{t.participa_propinas ? `Sí, peso ${Number(t.peso).toLocaleString("es-CO")}` : "No"}</td>
+                        <td className="px-3 py-2">{!t.activo ? <Insignia>Inactivo</Insignia> : <Insignia color="ok">Activo</Insignia>}</td>
+                        <td className="px-3 py-2 text-right">
+                          <button className="text-sm font-semibold text-oro-oscuro hover:underline" onClick={() => setEditando(t)}>
+                            Editar
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </Tarjeta>
@@ -395,7 +387,6 @@ export default function PaginaPresencia() {
       />
       {puedeCobrar && editando && (
         <EditarTrabajador
-          esAdmin={esAdmin}
           trabajador={editando === "nuevo" ? null : editando}
           perfiles={perfiles}
           ocupados={new Set(trabajadores.filter((t) => t.perfil_id && (editando === "nuevo" || t.id !== editando.id)).map((t) => t.perfil_id!))}
@@ -406,17 +397,7 @@ export default function PaginaPresencia() {
           }}
         />
       )}
-      {esAdmin && aprobando && (
-        <AprobarTrabajador
-          trabajador={aprobando}
-          alCerrar={() => setAprobando(null)}
-          alGuardar={() => {
-            setAprobando(null);
-            cargar();
-          }}
-        />
-      )}
-      {esAdmin && corrigiendo && (
+      {puedeCobrar && corrigiendo && (
         <CorregirAsistencia
           asistencia={corrigiendo === "nueva" ? null : corrigiendo}
           trabajadores={trabajadores}
@@ -459,7 +440,10 @@ function Marcar({
   async function enviar() {
     if (!trabajador) return;
     setEnviando(true);
-    const { data, error } = await supabase.rpc("marcar_asistencia", { p_trabajador_id: trabajador.id, p_clave: sinClave ? null : clave });
+    const { data, error } = await supabase.rpc("marcar_asistencia", {
+      p_trabajador_id: trabajador.id,
+      p_clave: sinClave ? null : clave,
+    });
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
     const r = data as Resultado;
@@ -484,9 +468,7 @@ function Marcar({
           <p className="text-5xl" aria-hidden="true">
             {resultado.accion === "entrada" ? "👋" : "🌙"}
           </p>
-          <p className="mt-3 text-xl font-bold">
-            {resultado.accion === "entrada" ? `Bienvenido ${resultado.nombre}` : `Hasta pronto ${resultado.nombre}`}
-          </p>
+          <p className="mt-3 text-xl font-bold">{resultado.accion === "entrada" ? `Bienvenido ${resultado.nombre}` : `Hasta pronto ${resultado.nombre}`}</p>
           <p className="mt-1 text-humo">
             {resultado.accion === "entrada" ? "Entrada" : "Salida"} a las {hora(resultado.hora)}
             {resultado.entrada && ` · turno de ${duracion(Math.floor((new Date(resultado.hora!).getTime() - new Date(resultado.entrada).getTime()) / 60000))}`}
@@ -534,14 +516,12 @@ function Marcar({
 }
 
 function EditarTrabajador({
-  esAdmin,
   trabajador,
   perfiles,
   ocupados,
   alCerrar,
   alGuardar,
 }: {
-  esAdmin: boolean;
   trabajador: Trabajador | null;
   perfiles: Perfil[];
   ocupados: Set<string>;
@@ -580,46 +560,47 @@ function EditarTrabajador({
     });
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
-    avisar(nuevo ? (esAdmin ? "Persona agregada" : "Persona agregada. Ya puede marcar, la propina empieza cuando administración la apruebe") : "Cambios guardados");
+    avisar(nuevo ? `${f.nombre.trim()} ya puede marcar entrada y salida` : "Cambios guardados");
     alGuardar();
   }
 
   return (
     <Modal abierto alCerrar={alCerrar} titulo={nuevo ? "Agregar persona" : `Editar a ${trabajador.nombre}`}>
-      {!esAdmin && (
-        <p className="mb-3 rounded-xl bg-oro/10 p-3 text-sm">
-          La persona queda lista para marcar entrada y salida. Para que reciba propina, administración la revisa y la aprueba.
-        </p>
-      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo etiqueta="Nombre y apellido" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
         <Selector etiqueta="Cargo" value={f.cargo} onChange={(e) => setF({ ...f, cargo: e.target.value })}>
           {["Mesero", "Cocina", "Sushiman", "Caja", "Barra", "Domiciliario", "Oficios varios", "Administración"].map((c) => (
             <option key={c}>{c}</option>
           ))}
-          {!["Mesero", "Cocina", "Sushiman", "Caja", "Barra", "Domiciliario", "Oficios varios", "Administración"].includes(f.cargo) && <option>{f.cargo}</option>}
+          {!["Mesero", "Cocina", "Sushiman", "Caja", "Barra", "Domiciliario", "Oficios varios", "Administración"].includes(f.cargo) && (
+            <option>{f.cargo}</option>
+          )}
         </Selector>
         <Campo etiqueta="Celular" inputMode="tel" value={f.telefono} onChange={(e) => setF({ ...f, telefono: e.target.value })} />
         <Campo etiqueta="Cédula" inputMode="numeric" value={f.documento} onChange={(e) => setF({ ...f, documento: e.target.value })} />
-        {esAdmin && (<Selector
-          className="sm:col-span-2"
-          etiqueta="Usuario del sistema, para marcar sin clave desde su sesión"
-          value={f.perfil_id}
-          onChange={(e) => setF({ ...f, perfil_id: e.target.value })}
-        >
-          <option value="">Sin usuario</option>
-          {perfiles
-            .filter((p) => !ocupados.has(p.id))
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {`${p.nombre} ${p.apellido}`.trim()} · {p.rol}
-              </option>
-            ))}
-        </Selector>)}
-        {esAdmin && (<div className="flex items-center sm:col-span-2">
-          <Interruptor activo={f.participa} alCambiar={(v) => setF({ ...f, participa: v })} etiqueta="Recibe parte de la propina" />
-        </div>)}
-        {esAdmin && f.participa && (
+        {
+          <Selector
+            className="sm:col-span-2"
+            etiqueta="Usuario del sistema, para marcar sin clave desde su sesión"
+            value={f.perfil_id}
+            onChange={(e) => setF({ ...f, perfil_id: e.target.value })}
+          >
+            <option value="">Sin usuario</option>
+            {perfiles
+              .filter((p) => !ocupados.has(p.id))
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {`${p.nombre} ${p.apellido}`.trim()} · {p.rol}
+                </option>
+              ))}
+          </Selector>
+        }
+        {
+          <div className="flex items-center sm:col-span-2">
+            <Interruptor activo={f.participa} alCambiar={(v) => setF({ ...f, participa: v })} etiqueta="Recibe parte de la propina" />
+          </div>
+        }
+        {f.participa && (
           <Campo
             etiqueta="Peso en el reparto"
             inputMode="decimal"
@@ -723,63 +704,6 @@ function CorregirAsistencia({
       >
         Guardar corrección
       </Boton>
-    </Modal>
-  );
-}
-
-function AprobarTrabajador({ trabajador, alCerrar, alGuardar }: { trabajador: Trabajador; alCerrar: () => void; alGuardar: () => void }) {
-  const { supabase } = usePersonal();
-  const [participa, setParticipa] = useState(true);
-  const [peso, setPeso] = useState("1");
-  const [enviando, setEnviando] = useState<null | "si" | "no">(null);
-
-  async function enviar(aprobar: boolean) {
-    setEnviando(aprobar ? "si" : "no");
-    const { error } = await supabase.rpc("aprobar_trabajador", {
-      p_id: trabajador.id,
-      p_aprobar: aprobar,
-      p_participa: participa,
-      p_peso: Number(peso.replace(",", ".")) || 1,
-    });
-    setEnviando(null);
-    if (error) return avisar(mensajeError(error), "error");
-    avisar(aprobar ? `${trabajador.nombre} aprobado` : `${trabajador.nombre} no aprobado y desactivado`);
-    alGuardar();
-  }
-
-  return (
-    <Modal abierto alCerrar={alCerrar} titulo={`Persona nueva · ${trabajador.nombre}`}>
-      <div className="mb-4 rounded-xl bg-marmol p-3 text-sm">
-        <p>
-          <span className="text-humo">Cargo</span> {trabajador.cargo}
-        </p>
-        {trabajador.telefono && (
-          <p>
-            <span className="text-humo">Celular</span> {trabajador.telefono}
-          </p>
-        )}
-        {trabajador.documento && (
-          <p>
-            <span className="text-humo">Cédula</span> {trabajador.documento}
-          </p>
-        )}
-        <p>
-          <span className="text-humo">Agregado</span> {trabajador.created_at ? `${fechaCorta(trabajador.created_at)} ${hora(trabajador.created_at)}` : ""}
-        </p>
-      </div>
-      <Interruptor activo={participa} alCambiar={setParticipa} etiqueta="Recibe parte de la propina" />
-      {participa && (
-        <Campo className="mt-3" etiqueta="Peso en el reparto" inputMode="decimal" ayuda="1 es una parte completa" value={peso} onChange={(e) => setPeso(e.target.value)} />
-      )}
-      <p className="mt-3 text-xs text-humo">Al aprobar, recibe también su parte de las propinas aún sin liquidar de los turnos que ya marcó.</p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <Boton variante="peligro" tamano="lg" cargando={enviando === "no"} onClick={() => enviar(false)}>
-          No aprobar
-        </Boton>
-        <Boton variante="ok" tamano="lg" cargando={enviando === "si"} onClick={() => enviar(true)}>
-          Aprobar
-        </Boton>
-      </div>
     </Modal>
   );
 }
