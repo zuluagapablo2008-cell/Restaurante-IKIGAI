@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { avisar } from "@/components/avisos";
+import { usePersonal } from "@/components/acceso-personal";
 import { useDatosPOS } from "@/components/pos/datos-pos";
 import { SelectorTercero } from "@/components/pos/menu-caja";
 import { Boton, Modal } from "@/components/ui";
 import { cop, NOMBRE_METODO } from "@/lib/formato";
-import { htmlRecibo, imprimirHTML } from "@/lib/impresion";
+import { encabezadoDe, htmlRecibo, imprimirHTML, type DatosImpresion } from "@/lib/impresion";
 import { dispararEnvioDian } from "@/lib/dian-cliente";
 import { mensajeError } from "@/lib/supabase";
 import type { Bono, MetodoPago, Pedido, PedidoItem, Tercero } from "@/lib/tipos";
@@ -64,8 +65,16 @@ export function ModalCobrar({
   const [tercero, setTercero] = useState<Tercero | null>(null);
   const [verTercero, setVerTercero] = useState(false);
   const [bonos, setBonos] = useState<Record<string, Bono | null>>({});
-  const { formasPago, parametros } = useDatosPOS();
+  const { formasPago, parametros, personal } = useDatosPOS();
+  const { perfil } = usePersonal();
 
+  const datosImpresion: DatosImpresion = {
+    enc: encabezadoDe(parametros),
+    mesero: pedido.mesero_id ? personal[pedido.mesero_id]?.nombre : undefined,
+    usuario: perfil.nombre,
+    cliente: tercero ? { nombre: tercero.nombre, documento: tercero.documento } : null,
+    nombreMetodo: (m) => formasPago.find((f) => f.codigo === m)?.nombre ?? NOMBRE_METODO[m] ?? m,
+  };
   const metodo0 = metodoInicial(pedido);
   const canal = pedido.canal;
   const propina = modoPropina === "no" ? 0 : modoPropina === "sugerida" ? sugerida : Math.max(0, propinaOtra);
@@ -149,11 +158,11 @@ export function ModalCobrar({
     const r = (data as ResultadoCobro) ?? null;
     if (fe.activa && r?.factura_numero) void dispararEnvioDian(supabase);
     avisar(r?.factura_numero ? `Factura ${r.factura_prefijo ?? ""}${r.factura_numero} registrada` : `Pedido ${pedido.id} cobrado`);
-    setCobrado({
-      pedido: { ...pedido, propina, total, factura_prefijo: r?.factura_prefijo ?? null, factura_numero: r?.factura_numero ?? null },
-      pagos: filas,
-      resultado: r,
-    });
+    const final = { ...pedido, propina, total, factura_prefijo: r?.factura_prefijo ?? null, factura_numero: r?.factura_numero ?? null };
+    setCobrado({ pedido: final, pagos: filas, resultado: r });
+    // Parámetro de facturación: imprimir el comprobante sin preguntar
+    if (parametros.facturacion?.imprimir_al_cobrar === true)
+      void imprimirHTML(htmlRecibo(final, items, destino, filas, typeof recibido === "number" ? recibido : undefined, datosImpresion));
   }
 
   if (cobrado) {
@@ -183,7 +192,7 @@ export function ModalCobrar({
             tamano="lg"
             onClick={() =>
               imprimirHTML(
-                htmlRecibo(cobrado.pedido, items, destino, cobrado.pagos, typeof recibido === "number" ? recibido : undefined),
+                htmlRecibo(cobrado.pedido, items, destino, cobrado.pagos, typeof recibido === "number" ? recibido : undefined, datosImpresion),
               )
             }
           >

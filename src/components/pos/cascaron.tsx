@@ -42,7 +42,7 @@ function Marco({ children }: { children: ReactNode }) {
         ]
       : []),
     ...(esAdmin ? [{ href: "/pos/parametros", texto: "Parámetros", insignia: 0 }] : []),
-    { href: "/pos/presencia", texto: "Presencia", insignia: 0 },
+    { href: "/pos/presencia", texto: "Presencia", insignia: 0, extra: ["/pos/propinas"] },
     ...(esAdmin
       ? [{ href: "/pos/solicitudes", texto: "Aprobar", insignia: solicitudes.length + devolucionesPendientes, alerta: solicitudes.length + devolucionesPendientes > 0 }]
       : []),

@@ -13,6 +13,7 @@ const TITULO: Record<Solicitud["tipo"], string> = {
   anular_item: "Anular producto",
   anular_pedido: "Anular cuenta completa",
   descuento: "Descuento",
+  cortesia: "Cortesía",
 };
 
 export function ListaSolicitudes({
@@ -91,6 +92,10 @@ export function ListaSolicitudes({
         : "";
     }
     if (s.tipo === "anular_pedido") return `Cuenta por ${cop(s.monto)}`;
+    if (s.tipo === "cortesia") {
+      const i = items[s.item_id ?? 0];
+      return `${s.cantidad ?? 1} × ${i?.nombre ?? "producto"} sin costo · ${cop(s.monto)}`;
+    }
     return `${cop(s.monto)} sobre ${cop(pedidos[s.pedido_id]?.subtotal)}`;
   };
 

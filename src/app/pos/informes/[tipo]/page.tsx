@@ -74,7 +74,15 @@ function Informe({ def }: { def: DefInforme }) {
   const [filas, setFilas] = useState<Fila[] | null>(null);
   const [cargando, setCargando] = useState(false);
   const [exportando, setExportando] = useState(false);
-  const [opciones, setOpciones] = useState<{ categorias: Fila[]; terceros: Fila[]; clases: Fila[] }>({ categorias: [], terceros: [], clases: [] });
+  const [opciones, setOpciones] = useState<{ categorias: Fila[]; terceros: Fila[]; clases: Fila[]; trabajadores: Fila[] }>({
+    categorias: [],
+    terceros: [],
+    clases: [],
+    trabajadores: [],
+  });
+  // Como en el POS anterior: por fechas, por número de arqueo o por rango de facturas
+  const [por, setPor] = useState<"fechas" | "arqueo" | "numeros">("fechas");
+  const [arqueos, setArqueos] = useState<Fila[]>([]);
 
   // Los informes conectados llegan con el mismo rango en la dirección
   useEffect(() => {
@@ -92,7 +100,17 @@ function Informe({ def }: { def: DefInforme }) {
       f.includes("categoria") ? supabase.from("categorias").select("id,nombre").order("orden") : Promise.resolve({ data: [] }),
       f.includes("tercero") ? supabase.from("terceros").select("id,nombre").order("nombre") : Promise.resolve({ data: [] }),
       f.includes("clase_tercero") ? supabase.from("clases_tercero").select("id,nombre").order("nombre") : Promise.resolve({ data: [] }),
-    ]).then(([a, b, c]) => setOpciones({ categorias: (a.data as Fila[]) ?? [], terceros: (b.data as Fila[]) ?? [], clases: (c.data as Fila[]) ?? [] }));
+      f.includes("trabajador") ? supabase.from("trabajadores").select("id,nombre").order("nombre") : Promise.resolve({ data: [] }),
+    ]).then(([a, b, c, t]) =>
+      setOpciones({ categorias: (a.data as Fila[]) ?? [], terceros: (b.data as Fila[]) ?? [], clases: (c.data as Fila[]) ?? [], trabajadores: (t.data as Fila[]) ?? [] }),
+    );
+    if (!def.sinFechas)
+      supabase
+        .from("cajas")
+        .select("id,abierta_at,cerrada_at")
+        .order("id", { ascending: false })
+        .limit(60)
+        .then(({ data }) => setArqueos((data as Fila[]) ?? []));
   }, [supabase, def]);
 
   const rango = useCallback(() => {
@@ -111,8 +129,13 @@ function Informe({ def }: { def: DefInforme }) {
     if (filtros.tipo) f.tipo = filtros.tipo;
     if (filtros.top) f.top = filtros.top;
     if (filtros.orden) f.orden = filtros.orden;
+    if (filtros.medida) f.medida = filtros.medida;
+    if (filtros.trabajador) f.trabajador_id = filtros.trabajador;
+    if (por === "arqueo" && filtros.arqueo) f.arqueo = filtros.arqueo;
+    if (por === "numeros" && filtros.numero_desde) f.numero_desde = filtros.numero_desde;
+    if (por === "numeros" && filtros.numero_hasta) f.numero_hasta = filtros.numero_hasta;
     return f;
-  }, [filtros]);
+  }, [filtros, por]);
 
   const llamar = useCallback(
     async (tipo: string, f: Record<string, string> = {}) => {
@@ -154,9 +177,13 @@ function Informe({ def }: { def: DefInforme }) {
     if (filtros.metodo) t.push(`Forma de pago ${filtros.metodo}`);
     if (filtros.canal) t.push(`Canal ${filtros.canal}`);
     if (filtros.tipo) t.push(`Tipo ${filtros.tipo}`);
+    if (filtros.trabajador) t.push(`Persona ${opciones.trabajadores.find((x) => String(x.id) === filtros.trabajador)?.nombre ?? ""}`);
+    if (por === "arqueo" && filtros.arqueo) t.push(`Arqueo ${filtros.arqueo}`);
+    if (por === "numeros" && (filtros.numero_desde || filtros.numero_hasta)) t.push(`Facturas ${filtros.numero_desde ?? ""} a ${filtros.numero_hasta ?? ""}`);
+    if (filtros.medida === "rotacion") t.push("Por rotación");
     if (filtros.top) t.push(`${filtros.orden === "menor" ? "Los" : "Top"} ${filtros.top} ${filtros.orden === "menor" ? "menos vendidos" : ""}`.trim());
     return t;
-  }, [filtros, opciones, personal]);
+  }, [filtros, opciones, personal, por]);
 
   async function excel() {
     if (!filas) return;
@@ -197,7 +224,7 @@ function Informe({ def }: { def: DefInforme }) {
       th { background: #141414; color: #fff; text-align: left; padding: 4px; } td { border-bottom: 1px solid #ddd; padding: 3px 4px; }
       td.n { text-align: right; white-space: nowrap; } tr.r td { font-weight: bold; }
     </style></head><body><h1>IKIGAI · ${esc(def.titulo)}</h1>
-    <p>${def.sinFechas ? "" : `Del ${desde} al ${hasta}. `}${esc(textoFiltros.join(" · "))} Generado por ${esc(perfil.nombre)} el ${fechaHora(new Date())}</p>
+    <p>${def.sinFechas || por !== "fechas" ? "" : `Del ${desde} al ${hasta}. `}${esc(textoFiltros.join(" · "))} Generado por ${esc(perfil.nombre)} el ${fechaHora(new Date())}</p>
     <table><thead><tr>${cab}</tr></thead><tbody>${cuerpo}${tot}</tbody></table></body></html>`);
   }
 
@@ -220,6 +247,54 @@ function Informe({ def }: { def: DefInforme }) {
 
       <div className="mb-4 rounded-2xl border border-arena bg-white p-3">
         {!def.sinFechas && (
+          <div className="mb-2 flex flex-wrap gap-1.5 text-sm">
+            {(
+              [
+                ["fechas", "Por fechas"],
+                ["arqueo", "Por número de arqueo"],
+                ["numeros", "Por rango de facturas"],
+              ] as const
+            ).map(([k, t]) => (
+              <button
+                key={k}
+                onClick={() => setPor(k)}
+                className={`rounded-lg px-3 py-1 font-semibold ${por === k ? "bg-oro text-tinta" : "bg-marmol text-humo hover:bg-arena"}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+        {!def.sinFechas && por === "arqueo" && (
+          <Selector value={filtros.arqueo ?? ""} onChange={(e) => setFiltros({ ...filtros, arqueo: e.target.value })}>
+            <option value="">Elige el arqueo</option>
+            {arqueos.map((a) => (
+              <option key={String(a.id)} value={String(a.id)}>
+                Arqueo {String(a.id)} · {fechaHora(String(a.abierta_at))}
+                {a.cerrada_at ? ` a ${fechaHora(String(a.cerrada_at))}` : " · abierta"}
+              </option>
+            ))}
+          </Selector>
+        )}
+        {!def.sinFechas && por === "numeros" && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-humo">Facturas desde el número</span>
+            <input
+              type="number"
+              className="w-32 rounded-lg border border-arena px-2 py-1.5"
+              value={filtros.numero_desde ?? ""}
+              onChange={(e) => setFiltros({ ...filtros, numero_desde: e.target.value })}
+            />
+            <span className="text-humo">hasta el</span>
+            <input
+              type="number"
+              className="w-32 rounded-lg border border-arena px-2 py-1.5"
+              value={filtros.numero_hasta ?? ""}
+              onChange={(e) => setFiltros({ ...filtros, numero_hasta: e.target.value })}
+            />
+          </div>
+        )}
+        {!def.sinFechas && por === "fechas" && (
           <div className="flex flex-wrap items-end gap-2">
             {PRESETS.map((p) => (
               <button
@@ -320,17 +395,34 @@ function Informe({ def }: { def: DefInforme }) {
                 <option value="vale">Solo vales de consumo</option>
               </Selector>
             )}
+            {f.includes("trabajador") && (
+              <Selector value={filtros.trabajador ?? ""} onChange={(e) => setFiltros({ ...filtros, trabajador: e.target.value })}>
+                <option value="">Todo el equipo</option>
+                {opciones.trabajadores.map((x) => (
+                  <option key={String(x.id)} value={String(x.id)}>
+                    {String(x.nombre)}
+                  </option>
+                ))}
+              </Selector>
+            )}
+            {f.includes("medida") && (
+              <Selector value={filtros.medida ?? "ingresos"} onChange={(e) => setFiltros({ ...filtros, medida: e.target.value })}>
+                <option value="ingresos">Ordenar por ingresos</option>
+                <option value="rotacion">Ordenar por rotación, unidades vendidas</option>
+              </Selector>
+            )}
             {f.includes("top") && (
               <div className="flex gap-2">
                 <Selector className="flex-1" value={filtros.top ?? ""} onChange={(e) => setFiltros({ ...filtros, top: e.target.value })}>
                   <option value="">Todos</option>
+                  <option value="5">Top 5</option>
                   <option value="10">10</option>
                   <option value="20">20</option>
                   <option value="50">50</option>
                 </Selector>
                 <Selector className="flex-1" value={filtros.orden ?? "mayor"} onChange={(e) => setFiltros({ ...filtros, orden: e.target.value })}>
-                  <option value="mayor">Más vendidos</option>
-                  <option value="menor">Menos vendidos</option>
+                  <option value="mayor">De mayor a menor</option>
+                  <option value="menor">De menor a mayor</option>
                 </Selector>
               </div>
             )}

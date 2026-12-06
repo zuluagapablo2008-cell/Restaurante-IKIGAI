@@ -55,8 +55,15 @@ con la opción "Agregar a la pantalla de inicio".
   El valor del domicilio solo lo cambia un administrador o el dueño, con motivo.
   Cada corrección e impresión queda en la auditoría
 - Cobro con propina sugerida del 10%, pagos divididos y cálculo de cambio
-- Apertura y cierre de caja con conteo por billetes, propinas por mesero y diferencia
-- Precuenta y comprobante impresos
+- Apertura y cierre de caja con conteo por billetes, propinas por mesero y diferencia.
+  Fuera del cierre ciego muestra el cuadre de efectivo: ventas más ingresos menos
+  egresos más base
+- Tiempos del plato: entrada, fuerte, postre y bebida. La comanda sale agrupada por tiempo
+- Cortesías con aprobación: el producto queda en $0 y sale en el informe de cortesías
+- Separar cuenta en la misma mesa para cobrar aparte, unir cuentas y cambiar el número
+  de personas. Todo queda en la auditoría
+- Precuenta y recibo con el formato del restaurante: datos del negocio, mesero, cliente,
+  pregunta del servicio voluntario y detalle de formas de pago
 
 **Caja: transacciones, tablas, parámetros e informes**
 - Transacciones: 18 cuadros. Con la caja cerrada solo se ve en negro la apertura y
@@ -73,11 +80,15 @@ con la opción "Agregar a la pantalla de inicio".
   propia del restaurante, general o fiscal
 - Parámetros: resoluciones de facturación, datos del negocio, órdenes, domicilios,
   documentos de caja y facturación electrónica
-- 40 informes con rango de fechas, filtros, totales, gráfica e impresión. El Excel
+- 49 informes por fechas, por número de arqueo o por rango de facturas, filtros, totales, gráfica e impresión. El Excel
   de cada uno trae índice, resumen con fórmulas, cancelaciones, venta acumulada y
   formas de pago conectadas
-- Presencia: entrada y salida con clave. La propina de cada cobro se reparte entre
-  quienes estén adentro, según el peso de cada uno
+- Presencia: entrada y salida con clave. Cada quien ve sus propinas del día
+- Propinas del equipo: cada propina se reparte solo entre quienes estuvieron presentes
+  durante la orden, según el peso de cada uno. Se puede cambiar a solo los del cobro o
+  proporcional a los minutos. Muestra por persona y por orden cuánto le tocó a cada
+  uno, lo pagado y lo pendiente. Admin liquida el periodo, de la caja o por nómina, e
+  imprime el recibo con la firma de cada trabajador
 - Documentos DIAN: cola de facturación electrónica con estado, CUFE y reintentos
 - El mapa completo de cómo se conecta todo está en `docs/mapa-del-sistema.xlsx`.
   Se regenera con `npm run mapa`
@@ -257,7 +268,7 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
 ## Pendiente por definir con el restaurante
 
 - Conectar el proyecto de Supabase nuevo
-- Revisar el POS que usan hoy para no perder ningún dato o reporte que ya tengan
+- Faltan del POS anterior: reservas, anticipos sobre una orden y pesar productos
 - Lista real de barrios. Los actuales son de ejemplo
 - Revisar la tabla de precios por distancia. Algunos valores de la foto no se leían
   bien: de 1,6 a 1,7 km y de 7,6 a 9,3 km. Se corrigen en Ajustes

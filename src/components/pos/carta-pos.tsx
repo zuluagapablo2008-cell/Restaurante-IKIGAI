@@ -14,6 +14,7 @@ export interface LineaBorrador {
   precio: number;
   cantidad: number;
   notas: string;
+  tiempo?: import("@/lib/tipos").Tiempo | null;
 }
 
 export function CartaPOS({

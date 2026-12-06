@@ -142,6 +142,9 @@ export interface Pedido {
   despachado_at: string | null;
   cerrado_at: string | null;
   anulado_at: string | null;
+  cuenta_padre?: number | null;
+  unido_a?: number | null;
+  propina_liquidacion_id?: number | null;
   tercero_id?: number | null;
   factura_prefijo?: string | null;
   factura_numero?: number | null;
@@ -163,6 +166,8 @@ export interface PedidoItem {
   creado_por: string | null;
   created_at: string;
   motivo_anulacion: string | null;
+  cortesia?: boolean;
+  tiempo?: Tiempo | null;
 }
 
 export interface ItemComanda {
@@ -170,7 +175,10 @@ export interface ItemComanda {
   variante: string | null;
   cantidad: number;
   notas: string | null;
+  tiempo?: Tiempo | null;
 }
+
+export type Tiempo = "entrada" | "fuerte" | "postre" | "bebida";
 
 export interface Comanda {
   id: number;
@@ -185,6 +193,7 @@ export interface Comanda {
     cliente: string | null;
     referencia_externa: string | null;
     notas_pedido: string | null;
+    personas?: number | null;
     fecha: string;
     motivo?: string;
     items: ItemComanda[];
@@ -195,7 +204,7 @@ export interface Comanda {
 
 export interface Solicitud {
   id: number;
-  tipo: "anular_item" | "anular_pedido" | "descuento";
+  tipo: "anular_item" | "anular_pedido" | "descuento" | "cortesia";
   estado: "pendiente" | "aprobada" | "rechazada";
   pedido_id: number;
   item_id: number | null;

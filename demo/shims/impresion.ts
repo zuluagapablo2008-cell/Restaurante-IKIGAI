@@ -11,8 +11,12 @@ export {
   htmlBono,
   htmlCotizacion,
   htmlInformeDiario,
+  htmlPropinasPersona,
+  htmlLiquidacionPropinas,
   encabezadoDe,
   type Encabezado,
+  type DatosImpresion,
+  type PartePropina,
 } from "../../src/lib/impresion";
 
 export interface Ticket {

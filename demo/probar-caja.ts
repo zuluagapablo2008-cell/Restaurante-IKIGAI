@@ -137,6 +137,72 @@ async function main() {
   console.log("proveedor real sin configurar:", real.estado, real.mensaje);
   if (real.estado !== "error") fallos++;
   await rpc(caja, "reintentar_documento", { p_id: docs[0].id }, false);
+  // Ronda 5: propinas durante la orden, cortesías, separar y unir cuentas
+  const nuevo = async (n: string, c: string) => rpc(admin, "guardar_trabajador", { p_id: null, p_nombre: n, p_cargo: "Mesero", p_clave: c });
+  const tA = await nuevo("Ana Prueba", "1111"), tB = await nuevo("Beto Prueba", "2222"), tC = await nuevo("Carla Prueba", "3333");
+  await db.query(
+    `insert into public.asistencias (trabajador_id, entrada_at, salida_at) values
+     ($1, now() - interval '120 min', now() - interval '50 min'), ($2, now() - interval '30 min', null), ($3, now() - interval '200 min', now() - interval '90 min')`,
+    [tA, tB, tC],
+  );
+  const mesaP = mesas.filter((m) => m.tipo === "mesa")[4].id;
+  const pp = await rpc(laura, "abrir_pedido", { p_mesa_id: mesaP, p_personas: 2 });
+  await rpc(laura, "enviar_a_cocina", { p_pedido_id: pp, p_items: [{ producto_id: prods[0].id, cantidad: 1, tiempo: "entrada" }, { producto_id: prods[1].id, cantidad: 2, tiempo: "fuerte" }] });
+  await db.query("update public.pedidos set created_at = now() - interval '60 min' where id = $1", [pp]);
+  const com = (await caja.from("comandas").select("*").eq("pedido_id", pp)).data as any[];
+  console.log("comanda con tiempos:", com[0]?.detalle?.items?.map((i: any) => `${i.nombre}:${i.tiempo}`), "personas", com[0]?.detalle?.personas);
+  let itemsP = (await caja.from("pedido_items").select("*").eq("pedido_id", pp).order("id")).data as any[];
+  const sc = await rpc(laura, "solicitar_cortesia", { p_item_id: itemsP[1].id, p_motivo: "Cumpleaños", p_cantidad: 1 });
+  await rpc(laura, "resolver_solicitud", { p_id: sc, p_aprobar: true }, false);
+  await rpc(admin, "resolver_solicitud", { p_id: sc, p_aprobar: true });
+  itemsP = (await caja.from("pedido_items").select("*").eq("pedido_id", pp).order("id")).data as any[];
+  const cortesias = itemsP.filter((i) => i.cortesia && i.precio_unitario === 0);
+  if (cortesias.length !== 1 || cortesias[0].cantidad !== 1) { fallos++; console.log("FALLA cortesía", itemsP); } else console.log("cortesía ok:", cortesias[0].nombre);
+  const sub = await rpc(laura, "separar_cuenta", { p_pedido_id: pp, p_items: [{ id: itemsP[0].id, cantidad: 1 }] });
+  console.log("cuenta separada:", sub, "principal sigue:", (await rpc(laura, "abrir_pedido", { p_mesa_id: mesaP })) === pp);
+  await rpc(laura, "separar_cuenta", { p_pedido_id: pp, p_items: itemsP.filter((i) => i.pedido_id === pp && i.id !== itemsP[0].id).map((i) => ({ id: i.id })) }, false);
+  await rpc(laura, "unir_cuentas", { p_origen: sub, p_destino: pp });
+  const subP = (await caja.from("pedidos").select("*").eq("id", sub).single()).data as any;
+  if (subP.estado !== "anulado" || subP.unido_a !== pp) { fallos++; console.log("FALLA unir", subP); }
+  const amplia = await admin.from("resoluciones").update({ hasta: 7010 }).eq("activa", true);
+  if (amplia.error) { fallos++; console.log("ampliar resolución", amplia.error.message); }
+  const pedP = (await caja.from("pedidos").select("*").eq("id", pp).single()).data as any;
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: pp, p_propina: 10001, p_pagos: [{ metodo: "efectivo", monto: pedP.subtotal - pedP.descuento + 10001 }] });
+  const partesDe = async () => ((await rpc(caja, "informe", { p_tipo: "propinas_persona", p_desde: desde, p_hasta: hasta })) as any[]).filter((x) => x.orden === pp);
+  const modo = async (m: string) => { const r = await admin.from("parametros").update({ valores: { modo: m, minutos_minimos: 0 } }).eq("seccion", "propinas"); if (r.error) { fallos++; console.log("modo", r.error.message); } };
+  let partes = await partesDe();
+  const suma = (xs: any[]) => xs.reduce((a, x) => a + x.parte, 0);
+  const tiene = (xs: any[], n: string) => xs.some((x) => x.nombre === n);
+  console.log("durante:", partes.map((x) => `${x.nombre} ${x.parte}`).join(", "));
+  if (suma(partes) !== 10001 || !tiene(partes, "Ana Prueba") || !tiene(partes, "Beto Prueba") || tiene(partes, "Carla Prueba")) { fallos++; console.log("FALLA modo durante"); }
+  await modo("cobro");
+  partes = await partesDe();
+  console.log("cobro:", partes.map((x) => `${x.nombre} ${x.parte}`).join(", "));
+  if (suma(partes) !== 10001 || tiene(partes, "Ana Prueba") || !tiene(partes, "Beto Prueba")) { fallos++; console.log("FALLA modo cobro"); }
+  await modo("proporcional");
+  partes = await partesDe();
+  console.log("proporcional:", partes.map((x) => `${x.nombre} ${x.parte} (${x.minutos} min)`).join(", "));
+  const parte = (n: string) => partes.find((x) => x.nombre === n)?.parte ?? 0;
+  if (suma(partes) !== 10001 || !(parte("Ana Prueba") < parte("Beto Prueba"))) { fallos++; console.log("FALLA modo proporcional"); }
+  await modo("durante");
+  // Liquidación
+  await rpc(caja, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" }, false);
+  const liq = await rpc(admin, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" });
+  console.log("liquidación:", liq?.id, liq?.total, liq?.detalle?.map((d: any) => `${d.nombre} ${d.valor} E-${d.egreso}`).join(", "));
+  await rpc(admin, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "efectivo" }, false);
+  const rep = await rpc(caja, "reparto_propinas", { p_desde: desde, p_hasta: hasta });
+  if (rep.pendiente !== 0 || rep.liquidado !== rep.total) { fallos++; console.log("FALLA liquidado", rep.pendiente, rep.liquidado, rep.total); }
+  await rpc(admin, "anular_liquidacion_propinas", { p_id: liq.id, p_motivo: "Prueba de anulación" });
+  const liq2 = await rpc(admin, "liquidar_propinas", { p_desde: desde, p_hasta: hasta, p_forma_pago: "ninguna" });
+  console.log("liquidación sin caja:", liq2?.total, liq2?.detalle?.every((d: any) => !d.movimiento_id));
+  // Informes nuevos
+  const cajaAbierta = ((await caja.from("cajas").select("*").eq("estado", "abierta")).data as any[])[0];
+  for (const [t, f] of [["ventas_producto", { medida: "rotacion", top: 3 }], ["ventas_producto_detalle", {}], ["ventas_producto_hora", {}], ["productos_sin_venta", {}], ["cortesias", {}], ["propinas_persona", {}], ["propinas_dia", {}], ["liquidaciones_propinas", {}], ["cambios_cuenta", {}], ["arqueos", {}], ["ventas_documento", { arqueo: cajaAbierta.id }], ["ventas_documento", { numero_desde: 7000, numero_hasta: 7001 }]] as [string, any][]) {
+    const r = await admin.rpc("informe", { p_tipo: t, p_desde: desde, p_hasta: hasta, p_filtros: f });
+    if (r.error) { fallos++; console.log("INFORME FALLA", t, r.error.message); } else console.log(t.padEnd(24), JSON.stringify(f), (r.data as any[]).length, JSON.stringify((r.data as any[])[0] ?? null).slice(0, 140));
+  }
+  await rpc(caja, "_partes_propinas", { p_desde: desde, p_hasta: hasta }, false);
+  await rpc(caja, "_informe_base", { p_tipo: "ventas_hora", p_desde: desde, p_hasta: hasta, p_filtros: {} }, false);
   // cierre
   const cierre = await rpc(caja, "cerrar_caja", { p_efectivo_contado: 100000, p_declarado: { efectivo: 100000 } });
   console.log("cierre esperado/dif:", cierre.efectivo_esperado, cierre.diferencia, JSON.stringify(cierre.resumen).slice(0, 300));

@@ -32,7 +32,13 @@ export default function PaginaMesas() {
 
   if (!cargado) return <Cargando />;
 
-  const cuentaDeMesa = (m: Mesa) => pedidos.find((p) => p.mesa_id === m.id && p.canal === "mesa" && ["abierto", "listo"].includes(p.estado));
+  // Una mesa puede tener varias cuentas si se separó. Se entra por la principal
+  const cuentasDeMesa = (m: Mesa) =>
+    pedidos.filter((p) => p.mesa_id === m.id && p.canal === "mesa" && ["abierto", "listo"].includes(p.estado) && !p.pagado);
+  const cuentaDeMesa = (m: Mesa) => {
+    const todas = cuentasDeMesa(m);
+    return todas.find((p) => !p.cuenta_padre) ?? todas[0];
+  };
   const zonas = Array.from(new Set(mesas.filter((m) => m.tipo === "mesa").map((m) => m.zona)));
   const plataformas = mesas.filter((m) => m.tipo !== "mesa");
   const abiertosPlataforma = pedidos.filter((p) => ["rappi", "didi", "llevar"].includes(p.canal));
@@ -93,7 +99,8 @@ export default function PaginaMesas() {
                 const c = cuentaDeMesa(m);
                 const mia = c?.mesero_id === perfil.id;
                 const tenue = soloMias && c && !mia;
-                const pend = c ? pendientesDe(c) : 0;
+                const todas = cuentasDeMesa(m);
+                const pend = todas.reduce((a, x) => a + pendientesDe(x), 0);
                 return (
                   <button
                     key={m.id}
@@ -112,7 +119,10 @@ export default function PaginaMesas() {
                     </div>
                     {c ? (
                       <div>
-                        <p className="text-lg font-bold">{cop(c.subtotal - c.descuento)}</p>
+                        <p className="text-lg font-bold">
+                          {cop(todas.reduce((a, x) => a + x.subtotal - x.descuento, 0))}
+                          {todas.length > 1 && <span className="ml-1 text-xs font-semibold text-oro-oscuro">{todas.length} cuentas</span>}
+                        </p>
                         <p className="truncate text-xs text-humo">
                           {personal[c.mesero_id ?? ""]?.nombre ?? ""} · {duracion(minutosDesde(c.created_at, ahora))}
                           {c.personas ? ` · ${c.personas} p` : ""}

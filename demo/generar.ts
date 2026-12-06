@@ -168,6 +168,13 @@ async function main() {
   await db.exec("alter table public.auditoria disable trigger auditoria_inmutable");
   await db.exec(`update public.auditoria a set created_at = coalesce(p.cerrado_at, a.created_at) from public.pedidos p where p.id = a.pedido_id`);
   await db.exec("alter table public.auditoria enable trigger auditoria_inmutable");
+  // Las propinas de la primera quincena ya se pagaron por nómina
+  await rpc(jefe, "liquidar_propinas", {
+    p_desde: new Date(Date.now() - 31 * 86400000).toISOString(),
+    p_hasta: new Date(Date.now() - 16 * 86400000).toISOString(),
+    p_forma_pago: "ninguna",
+    p_notas: "Pagadas con la nómina de la quincena",
+  });
   const vivo = (await jefe.rpc("en_vivo", {})).data as { caja: { efectivo: number } };
   await rpc(caja, "cerrar_caja", { p_efectivo_contado: vivo.caja.efectivo, p_notas: "Cierre de datos de prueba" });
   await db.exec("update public.cajas set abierta_at = now() - interval '30 days', cerrada_at = now() - interval '1 day' + interval '23 hours' where estado = 'cerrada'");
@@ -202,6 +209,15 @@ async function main() {
   ] as const) {
     const id = await rpc(w, "abrir_pedido", { p_mesa_id: M(m), p_personas: pers });
     await rpc(w, "enviar_a_cocina", { p_pedido_id: id, p_items: its.map((n) => ({ producto_id: P(n), cantidad: 1 })) });
+    if (m === "Mesa 7") {
+      // La pareja pidió cuentas separadas
+      const it = (await pedro.from("pedido_items").select("id").eq("pedido_id", id).order("id")).data as { id: number }[];
+      await rpc(pedro, "separar_cuenta", { p_pedido_id: id, p_items: [{ id: it[1].id }] });
+    }
+    if (m === "Mesa 4") {
+      const it = (await pedro.from("pedido_items").select("id").eq("pedido_id", id).limit(1)).data as { id: number }[];
+      await rpc(pedro, "solicitar_cortesia", { p_item_id: it[0].id, p_motivo: "Cumpleaños del cliente" });
+    }
     if (m === "Mesa 12") {
       const it = (await laura.from("pedido_items").select("id").eq("pedido_id", id).order("id", { ascending: false }).limit(1)).data as { id: number }[];
       await rpc(laura, "solicitar_anulacion_item", { p_item_id: it[0].id, p_motivo: "El cliente cambió de opinión" });

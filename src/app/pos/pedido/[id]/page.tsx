@@ -12,16 +12,26 @@ import { useDatosPOS } from "@/components/pos/datos-pos";
 import { AreaTexto, Boton, Campo, Cargando, Insignia, Modal, Vacio } from "@/components/ui";
 import { cop, duracion, hora, minutosDesde, NOMBRE_CANAL, NOMBRE_ESTADO } from "@/lib/formato";
 import { useAhora, useCarta, useTiempoReal } from "@/lib/hooks";
-import { htmlComanda, htmlPrecuenta, imprimirHTML } from "@/lib/impresion";
+import { encabezadoDe, htmlComanda, htmlPrecuenta, imprimirHTML } from "@/lib/impresion";
 import { mensajeError } from "@/lib/supabase";
-import type { Comanda, Pedido, PedidoItem, Solicitud } from "@/lib/tipos";
+import type { Comanda, Pedido, PedidoItem, Solicitud, Tiempo } from "@/lib/tipos";
+
+const TIEMPOS: { v: Tiempo | null; t: string }[] = [
+  { v: null, t: "Sin tiempo" },
+  { v: "entrada", t: "Entrada" },
+  { v: "fuerte", t: "Fuerte" },
+  { v: "postre", t: "Postre" },
+  { v: "bebida", t: "Bebida" },
+];
+const nombreTiempo = (v: Tiempo | null | undefined) => TIEMPOS.find((x) => x.v === (v ?? null))!.t;
+const siguienteTiempo = (v: Tiempo | null | undefined) => TIEMPOS[(TIEMPOS.findIndex((x) => x.v === (v ?? null)) + 1) % TIEMPOS.length].v;
 
 export default function PaginaPedido() {
   const { id } = useParams<{ id: string }>();
   const pedidoId = Number(id);
   const router = useRouter();
   const { supabase, perfil, puedeCobrar, esAdmin } = usePersonal();
-  const { mesas, config, personal, recargar: recargarPOS } = useDatosPOS();
+  const { mesas, config, personal, parametros, recargar: recargarPOS } = useDatosPOS();
   const { categorias, productos, promos } = useCarta(supabase, "mesa");
   const ahora = useAhora();
 
@@ -33,8 +43,10 @@ export default function PaginaPedido() {
   const [borrador, setBorrador] = useState<LineaBorrador[]>([]);
   const [vista, setVista] = useState<"carta" | "cuenta">("carta");
   const [enviando, setEnviando] = useState(false);
-  const [modal, setModal] = useState<null | "cobrar" | "descuento" | "anular" | "mover" | "comandas" | "chat">(null);
+  const [modal, setModal] = useState<null | "cobrar" | "descuento" | "anular" | "mover" | "comandas" | "chat" | "separar" | "unir" | "personas">(null);
   const [anularItem, setAnularItem] = useState<PedidoItem | null>(null);
+  const [cortesiaItem, setCortesiaItem] = useState<PedidoItem | null>(null);
+  const [hermanas, setHermanas] = useState<Pedido[]>([]);
 
   const claveBorrador = `ikigai-borrador-${pedidoId}`;
 
@@ -47,6 +59,18 @@ export default function PaginaPedido() {
     ]);
     if (!p.data) setNoExiste(true);
     setPedido(p.data as Pedido);
+    // Otras cuentas abiertas de la misma mesa, para separar y unir
+    const ped = p.data as Pedido | null;
+    if (ped?.canal === "mesa" && ped.mesa_id) {
+      const h = await supabase
+        .from("pedidos")
+        .select("*")
+        .eq("mesa_id", ped.mesa_id)
+        .in("estado", ["abierto", "listo"])
+        .eq("pagado", false)
+        .order("id");
+      setHermanas(((h.data as Pedido[]) ?? []).filter((x) => x.canal === "mesa"));
+    } else setHermanas([]);
     setItems((i.data as PedidoItem[]) ?? []);
     setSolicitudes((s.data as Solicitud[]) ?? []);
     setComandas((c.data as Comanda[]) ?? []);
@@ -118,7 +142,13 @@ export default function PaginaPedido() {
     setEnviando(true);
     const { error } = await supabase.rpc("enviar_a_cocina", {
       p_pedido_id: pedidoId,
-      p_items: borrador.map((l) => ({ producto_id: l.producto_id, variante: l.variante, cantidad: l.cantidad, notas: l.notas || null })),
+      p_items: borrador.map((l) => ({
+        producto_id: l.producto_id,
+        variante: l.variante,
+        cantidad: l.cantidad,
+        notas: l.notas || null,
+        tiempo: l.tiempo ?? null,
+      })),
     });
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
@@ -149,6 +179,7 @@ export default function PaginaPedido() {
               Pedido {pedido.id} · {nombreDe(pedido.mesero_id)} · abierto {hora(pedido.created_at)} ·{" "}
               {duracion(minutosDesde(pedido.created_at, ahora))}
               {pedido.personas ? ` · ${pedido.personas} personas` : ""}
+              {pedido.cuenta_padre ? ` · separada de la cuenta ${pedido.cuenta_padre}` : ""}
             </p>
           </div>
           <Insignia color={pedido.estado === "listo" ? "ok" : abierto ? "oro" : "gris"}>
@@ -162,6 +193,24 @@ export default function PaginaPedido() {
           </div>
         )}
         {pedido.notas && <p className="mt-2 rounded-xl bg-oro/10 p-2 text-sm">Nota: {pedido.notas}</p>}
+        {hermanas.length > 1 && (
+          <div className="mt-2 flex gap-1 overflow-x-auto">
+            {hermanas.map((h, n) => (
+              <Link
+                key={h.id}
+                href={`/pos/pedido/${h.id}`}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${h.id === pedidoId ? "bg-tinta text-white" : "bg-marmol"}`}
+              >
+                Cuenta {n + 1} · {cop(h.total)}
+              </Link>
+            ))}
+          </div>
+        )}
+        {pedido.unido_a && (
+          <Link href={`/pos/pedido/${pedido.unido_a}`} className="mt-2 block text-sm font-semibold text-oro-oscuro">
+            Esta cuenta se unió a la cuenta {pedido.unido_a} →
+          </Link>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -195,6 +244,13 @@ export default function PaginaPedido() {
                       {l.nombre}
                       {l.variante === "medio" ? " · ½ rollo" : ""}
                     </p>
+                    <button
+                      className={`mr-1 rounded-full px-2 py-0.5 text-[0.65rem] font-bold uppercase ${l.tiempo ? "bg-tinta text-white" : "bg-white text-humo"}`}
+                      title="Tiempo del plato. Toca para cambiar"
+                      onClick={() => setBorrador((lista) => lista.map((x) => (x.clave === l.clave ? { ...x, tiempo: siguienteTiempo(x.tiempo) } : x)))}
+                    >
+                      {nombreTiempo(l.tiempo)}
+                    </button>
                     <input
                       className="w-full bg-transparent text-xs text-humo outline-none placeholder:text-humo/60"
                       placeholder="Agregar nota"
@@ -229,18 +285,43 @@ export default function PaginaPedido() {
                       {i.variante && i.variante !== "Entero" ? ` · ${i.variante}` : ""}
                     </p>
                     {i.notas && <p className="text-xs text-humo">» {i.notas}</p>}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                      {i.cortesia && <Insignia color="ok">Cortesía</Insignia>}
+                      <button
+                        disabled={!abierto}
+                        title="Tiempo del plato. Toca para cambiar"
+                        className={`rounded-full px-2 py-0.5 text-[0.65rem] font-bold uppercase ${i.tiempo ? "bg-tinta text-white" : "bg-marmol text-humo"}`}
+                        onClick={async () => {
+                          const { error } = await supabase.rpc("cambiar_tiempo_item", { p_item_id: i.id, p_tiempo: siguienteTiempo(i.tiempo) });
+                          if (error) return avisar(mensajeError(error), "error");
+                          cargar();
+                        }}
+                      >
+                        {nombreTiempo(i.tiempo)}
+                      </button>
+                    </div>
                     <p className="text-[0.7rem] text-humo">
                       {hora(i.created_at)} · {nombreDe(i.creado_por)}
                       {i.precio_unitario < i.precio_original && ` · promo`}
                     </p>
                     {i.estado === "anulacion_pendiente" && <Insignia color="alerta">Anulación esperando aprobación</Insignia>}
+                    {pendientes.some((s) => s.tipo === "cortesia" && s.item_id === i.id) && (
+                      <Insignia color="alerta">Cortesía esperando aprobación</Insignia>
+                    )}
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-semibold">{cop(i.precio_unitario * i.cantidad)}</p>
+                    <p className="text-sm font-semibold">{i.cortesia ? "Gratis" : cop(i.precio_unitario * i.cantidad)}</p>
                     {abierto && i.estado === "activo" && (
-                      <button onClick={() => setAnularItem(i)} className="text-xs font-semibold text-peligro hover:underline">
-                        Anular
-                      </button>
+                      <div className="flex flex-col items-end">
+                        {!i.cortesia && !pendientes.some((s) => s.item_id === i.id) && (
+                          <button onClick={() => setCortesiaItem(i)} className="text-xs font-semibold text-ok hover:underline">
+                            Cortesía
+                          </button>
+                        )}
+                        <button onClick={() => setAnularItem(i)} className="text-xs font-semibold text-peligro hover:underline">
+                          Anular
+                        </button>
+                      </div>
                     )}
                   </div>
                 </li>
@@ -270,7 +351,14 @@ export default function PaginaPedido() {
             <ul className="mt-1 list-inside list-disc text-xs">
               {pendientes.map((s) => (
                 <li key={s.id}>
-                  {s.tipo === "descuento" ? `Descuento de ${cop(s.monto)}` : s.tipo === "anular_pedido" ? "Anular pedido completo" : "Anular producto"} ·{" "}
+                  {s.tipo === "descuento"
+                    ? `Descuento de ${cop(s.monto)}`
+                    : s.tipo === "anular_pedido"
+                      ? "Anular pedido completo"
+                      : s.tipo === "cortesia"
+                        ? "Cortesía"
+                        : "Anular producto"}{" "}
+                  ·{" "}
                   {s.motivo}
                 </li>
               ))}
@@ -324,7 +412,15 @@ export default function PaginaPedido() {
             <Boton
               variante="secundario"
               disabled={!activos.length}
-              onClick={() => imprimirHTML(htmlPrecuenta(pedido, items, destino, config.propina_sugerida))}
+              onClick={() =>
+                imprimirHTML(
+                  htmlPrecuenta(pedido, items, destino, config.propina_sugerida, {
+                    enc: encabezadoDe(parametros),
+                    mesero: pedido.mesero_id ? personal[pedido.mesero_id]?.nombre : undefined,
+                    usuario: perfil.nombre,
+                  }),
+                )
+              }
             >
               Precuenta
             </Boton>
@@ -352,9 +448,20 @@ export default function PaginaPedido() {
                   </Boton>
                 )}
                 {pedido.canal === "mesa" && (
-                  <Boton variante="secundario" onClick={() => setModal("mover")}>
-                    Cambiar de mesa
-                  </Boton>
+                  <>
+                    <Boton variante="secundario" onClick={() => setModal("mover")}>
+                      Cambiar de mesa
+                    </Boton>
+                    <Boton variante="secundario" disabled={activos.length < 1 || borrador.length > 0} onClick={() => setModal("separar")}>
+                      Separar cuenta
+                    </Boton>
+                    <Boton variante="secundario" onClick={() => setModal("unir")}>
+                      Unir cuentas
+                    </Boton>
+                    <Boton variante="secundario" onClick={() => setModal("personas")}>
+                      Personas{pedido.personas ? ` · ${pedido.personas}` : ""}
+                    </Boton>
+                  </>
                 )}
                 {pedido.tipo_entrega === "domicilio" && pedido.estado !== "en_camino" && (
                   <Boton variante="secundario" onClick={() => marcar("en_camino")}>
@@ -452,6 +559,77 @@ export default function PaginaPedido() {
           cargar();
         }}
       />
+
+      <ModalCortesia
+        item={cortesiaItem}
+        alCerrar={() => setCortesiaItem(null)}
+        esAdmin={esAdmin}
+        alEnviar={async (motivo, cantidad) => {
+          const { error } = await supabase.rpc("solicitar_cortesia", {
+            p_item_id: cortesiaItem!.id,
+            p_motivo: motivo,
+            p_cantidad: cantidad,
+          });
+          if (error) return avisar(mensajeError(error), "error");
+          avisar(esAdmin ? "Cortesía aplicada" : "Cortesía enviada. Un administrador debe aprobarla");
+          setCortesiaItem(null);
+          cargar();
+        }}
+      />
+
+      {modal === "separar" && (
+        <ModalSeparar
+          items={activos.filter((i) => i.estado === "activo")}
+          alCerrar={() => setModal(null)}
+          alEnviar={async (sel) => {
+            const { data, error } = await supabase.rpc("separar_cuenta", { p_pedido_id: pedidoId, p_items: sel });
+            if (error) return avisar(mensajeError(error), "error");
+            setModal(null);
+            avisar("Cuenta separada");
+            recargarPOS();
+            router.push(`/pos/pedido/${data}`);
+          }}
+        />
+      )}
+
+      <Modal abierto={modal === "unir"} alCerrar={() => setModal(null)} titulo="Unir cuentas">
+        <p className="mb-3 text-sm text-humo">
+          Los productos de esta cuenta pasan a la que elijas y esta queda cerrada. Sirve para mesas que se juntan o para devolver una
+          cuenta separada.
+        </p>
+        <UnirCuentas
+          supabase={supabase}
+          pedidoId={pedidoId}
+          mesas={mesas}
+          alUnir={async (destino) => {
+            const { error } = await supabase.rpc("unir_cuentas", { p_origen: pedidoId, p_destino: destino });
+            if (error) return avisar(mensajeError(error), "error");
+            setModal(null);
+            avisar(`Unida a la cuenta ${destino}`);
+            recargarPOS();
+            router.push(`/pos/pedido/${destino}`);
+          }}
+        />
+      </Modal>
+
+      <Modal abierto={modal === "personas"} alCerrar={() => setModal(null)} titulo="Número de personas">
+        <div className="grid grid-cols-5 gap-2">
+          {Array.from({ length: 15 }, (_, n) => n + 1).map((n) => (
+            <Boton
+              key={n}
+              variante={pedido.personas === n ? "oro" : "secundario"}
+              onClick={async () => {
+                const { error } = await supabase.rpc("cambiar_personas", { p_pedido_id: pedidoId, p_personas: n });
+                if (error) return avisar(mensajeError(error), "error");
+                setModal(null);
+                cargar();
+              }}
+            >
+              {n}
+            </Boton>
+          ))}
+        </div>
+      </Modal>
 
       <ModalMotivo
         abierto={modal === "anular"}
@@ -725,5 +903,189 @@ function ModalDescuento({
         {esAdmin ? "Aplicar" : "Solicitar"} descuento de {cop(valor)}
       </Boton>
     </Modal>
+  );
+}
+
+function ModalCortesia({
+  item,
+  alCerrar,
+  alEnviar,
+  esAdmin,
+}: {
+  item: PedidoItem | null;
+  alCerrar: () => void;
+  alEnviar: (motivo: string, cantidad: number) => Promise<void>;
+  esAdmin: boolean;
+}) {
+  const [motivo, setMotivo] = useState("");
+  const [cantidad, setCantidad] = useState(1);
+  const [enviando, setEnviando] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMotivo("");
+    setCantidad(item?.cantidad ?? 1);
+  }, [item]);
+  const motivosRapidos = ["Cumpleaños", "Cliente frecuente", "Compensación por demora", "Invitación de la casa"];
+  return (
+    <Modal abierto={!!item} alCerrar={alCerrar} titulo={`Cortesía · ${item?.nombre ?? ""}`}>
+      {item && (
+        <div className="space-y-3">
+          <p className="text-sm text-humo">
+            El producto queda en la cuenta en $0 y sale en el informe de cortesías.{" "}
+            {esAdmin ? "Como administrador se aplica de inmediato." : "Un administrador o el dueño debe aprobarla."}
+          </p>
+          {item.cantidad > 1 && (
+            <div className="flex items-center gap-3">
+              <span className="text-sm">Cantidad</span>
+              <button className="h-9 w-9 rounded-full bg-marmol" onClick={() => setCantidad((c) => Math.max(1, c - 1))}>
+                −
+              </button>
+              <span className="font-bold">{cantidad}</span>
+              <button className="h-9 w-9 rounded-full bg-marmol" onClick={() => setCantidad((c) => Math.min(item.cantidad, c + 1))}>
+                +
+              </button>
+              <span className="text-sm text-humo">de {item.cantidad}</span>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {motivosRapidos.map((m) => (
+              <button key={m} onClick={() => setMotivo(m)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${motivo === m ? "bg-tinta text-white" : "bg-marmol"}`}>
+                {m}
+              </button>
+            ))}
+          </div>
+          <AreaTexto etiqueta="Motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+          <Boton
+            variante="ok"
+            tamano="lg"
+            className="w-full"
+            disabled={motivo.trim().length < 3}
+            cargando={enviando}
+            onClick={async () => {
+              setEnviando(true);
+              await alEnviar(motivo, cantidad);
+              setEnviando(false);
+            }}
+          >
+            {esAdmin ? "Dar cortesía" : "Solicitar cortesía"} de {cop(item.precio_unitario * cantidad)}
+          </Boton>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function ModalSeparar({
+  items,
+  alCerrar,
+  alEnviar,
+}: {
+  items: PedidoItem[];
+  alCerrar: () => void;
+  alEnviar: (sel: { id: number; cantidad: number }[]) => Promise<void>;
+}) {
+  const [sel, setSel] = useState<Record<number, number>>({});
+  const [enviando, setEnviando] = useState(false);
+  const elegidos = Object.entries(sel)
+    .filter(([, c]) => c > 0)
+    .map(([id, cantidad]) => ({ id: Number(id), cantidad }));
+  const total = elegidos.reduce((a, e) => a + (items.find((i) => i.id === e.id)?.precio_unitario ?? 0) * e.cantidad, 0);
+  const todo = items.every((i) => (sel[i.id] ?? 0) === i.cantidad);
+  return (
+    <Modal abierto alCerrar={alCerrar} titulo="Separar cuenta">
+      <p className="mb-3 text-sm text-humo">
+        Elige lo que va en la cuenta nueva. Queda en la misma mesa y se cobra aparte. Los productos ya enviados no se vuelven a
+        imprimir en cocina.
+      </p>
+      <ul className="divide-y divide-arena">
+        {items.map((i) => {
+          const c = sel[i.id] ?? 0;
+          const poner = (n: number) => setSel((x) => ({ ...x, [i.id]: Math.max(0, Math.min(i.cantidad, n)) }));
+          return (
+            <li key={i.id} className="flex items-center gap-2 py-2">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{i.nombre}</p>
+                <p className="text-xs text-humo">
+                  {i.cantidad} en la cuenta · {cop(i.precio_unitario)} c/u
+                </p>
+              </div>
+              <button className="h-8 w-8 rounded-full bg-marmol" onClick={() => poner(c - 1)}>
+                −
+              </button>
+              <span className="w-5 text-center font-bold">{c}</span>
+              <button className="h-8 w-8 rounded-full bg-marmol" onClick={() => poner(c + 1)}>
+                +
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {todo && <p className="mt-2 text-sm text-alerta">La cuenta original no puede quedar vacía.</p>}
+      <Boton
+        variante="oro"
+        tamano="lg"
+        className="mt-4 w-full"
+        disabled={!elegidos.length || todo}
+        cargando={enviando}
+        onClick={async () => {
+          setEnviando(true);
+          await alEnviar(elegidos);
+          setEnviando(false);
+        }}
+      >
+        Crear cuenta nueva · {cop(total)}
+      </Boton>
+    </Modal>
+  );
+}
+
+function UnirCuentas({
+  supabase,
+  pedidoId,
+  mesas,
+  alUnir,
+}: {
+  supabase: ReturnType<typeof usePersonal>["supabase"];
+  pedidoId: number;
+  mesas: { id: number; nombre: string }[];
+  alUnir: (destino: number) => Promise<void>;
+}) {
+  const [cuentas, setCuentas] = useState<Pedido[] | null>(null);
+  const [enviando, setEnviando] = useState<number | null>(null);
+  useEffect(() => {
+    supabase
+      .from("pedidos")
+      .select("*")
+      .eq("canal", "mesa")
+      .in("estado", ["abierto", "listo"])
+      .eq("pagado", false)
+      .order("id")
+      .then(({ data }) => setCuentas(((data as Pedido[]) ?? []).filter((p) => p.id !== pedidoId)));
+  }, [supabase, pedidoId]);
+  if (!cuentas) return <Cargando />;
+  if (!cuentas.length) return <p className="text-sm text-humo">No hay otras cuentas de mesa abiertas.</p>;
+  return (
+    <ul className="space-y-2">
+      {cuentas.map((c) => (
+        <li key={c.id}>
+          <Boton
+            variante="secundario"
+            className="w-full justify-between"
+            cargando={enviando === c.id}
+            onClick={async () => {
+              setEnviando(c.id);
+              await alUnir(c.id);
+              setEnviando(null);
+            }}
+          >
+            <span>
+              {mesas.find((m) => m.id === c.mesa_id)?.nombre ?? "Mesa"} · cuenta {c.id}
+              {c.cuenta_padre ? " separada" : ""}
+            </span>
+            <span>{cop(c.total)}</span>
+          </Boton>
+        </li>
+      ))}
+    </ul>
   );
 }

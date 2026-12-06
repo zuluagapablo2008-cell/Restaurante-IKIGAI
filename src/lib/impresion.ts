@@ -5,7 +5,7 @@
 // ventana de confirmación, Chrome se abre con la opción --kiosk-printing
 // (ver README).
 
-import { cop, fechaHora, NOMBRE_CANAL, NOMBRE_METODO } from "./formato";
+import { cop, fechaCorta, fechaHora, hora, NOMBRE_CANAL, NOMBRE_METODO } from "./formato";
 import type { Caja, Comanda, MetodoPago, Pedido, PedidoItem } from "./tipos";
 
 const ANCHO_PAPEL = localAncho();
@@ -51,29 +51,43 @@ function destino(d: Comanda["detalle"]) {
   return `${NOMBRE_CANAL[d.canal].toUpperCase()}${ref}`;
 }
 
+const TIEMPOS: [string, string][] = [
+  ["entrada", "ENTRADA"],
+  ["fuerte", "PLATO FUERTE"],
+  ["postre", "POSTRE"],
+  ["bebida", "BEBIDA"],
+];
+
 export function htmlComanda(c: Comanda, reimpresion = false) {
   const d = c.detalle;
   const anulacion = c.tipo === "anulacion";
-  const items = d.items
-    .map(
-      (i) =>
-        `<div class="item">${i.cantidad} x ${esc(i.nombre)}${i.variante && i.variante !== "Entero" ? ` (${esc(i.variante)})` : ""}</div>` +
-        (i.notas ? `<div class="nota">» ${esc(i.notas)}</div>` : ""),
-    )
-    .join("");
+  const linea = (i: Comanda["detalle"]["items"][number]) =>
+    `<div class="item">${i.cantidad} x ${esc(i.nombre)}${i.variante && i.variante !== "Entero" ? ` (${esc(i.variante)})` : ""}</div>` +
+    (i.notas ? `<div class="nota">» ${esc(i.notas)}</div>` : "");
+  // Si el mesero marcó tiempos, la comanda sale agrupada como en el POS anterior
+  const conTiempo = d.items.some((i) => i.tiempo);
+  const items = conTiempo
+    ? [...TIEMPOS, ["", "SIN TIEMPO"]]
+        .map(([k, t]) => {
+          const del = d.items.filter((i) => (i.tiempo ?? "") === k);
+          return del.length ? `<div class="c b inv" style="margin-top:6px">${t}</div>${del.map(linea).join("")}` : "";
+        })
+        .join("")
+    : d.items.map(linea).join("");
   return documento(`
     <div class="c b">IKIGAI · COCINA</div>
     ${anulacion ? `<div class="c xg inv">ANULAR</div>` : ""}
     ${reimpresion ? `<div class="c b">REIMPRESIÓN</div>` : ""}
     <div class="c xg">${esc(destino(d))}</div>
     <div class="c">Pedido ${d.pedido_id} · Comanda ${c.id}</div>
-    <div class="c">${esc(d.fecha)} · ${esc(d.mesero)}</div>
+    <div class="c">${esc(d.fecha)} · ${esc(d.mesero)}${d.personas ? ` · # Per. ${d.personas}` : ""}</div>
     ${d.cliente ? `<div class="c">Cliente: ${esc(d.cliente)}</div>` : ""}
     <div class="linea"></div>
     ${items}
     ${d.notas_pedido && !anulacion ? `<div class="linea"></div><div class="b">Nota: ${esc(d.notas_pedido)}</div>` : ""}
     ${anulacion && d.motivo ? `<div class="linea"></div><div>Motivo: ${esc(d.motivo)}</div>` : ""}
     <div class="linea"></div>
+    <div class="c" style="font-size:10px">Hora impresa ${hora(new Date())}</div>
   `);
 }
 
@@ -82,34 +96,59 @@ function filasItems(items: PedidoItem[]) {
   return activos
     .map(
       (i) =>
-        `<tr><td>${i.cantidad} ${esc(i.nombre)}${i.variante && i.variante !== "Entero" ? ` ${esc(i.variante)}` : ""}</td><td class="n">${cop(i.precio_unitario * i.cantidad)}</td></tr>`,
+        `<tr><td>${i.cantidad} ${esc(i.nombre)}${i.variante && i.variante !== "Entero" ? ` ${esc(i.variante)}` : ""}${i.cortesia ? " · CORTESÍA" : ""}${
+          i.cantidad > 1 && i.precio_unitario ? `<br><span style="font-size:10px">${i.cantidad} x ${cop(i.precio_unitario)}</span>` : ""
+        }</td><td class="n">${cop(i.precio_unitario * i.cantidad)}</td></tr>`,
     )
     .join("");
 }
 
-export function htmlPrecuenta(p: Pedido, items: PedidoItem[], mesa: string, propinaSugerida: number) {
+// Datos que acompañan la precuenta y el comprobante
+export interface DatosImpresion {
+  enc?: Encabezado;
+  mesero?: string;
+  usuario?: string;
+  cliente?: { nombre: string; documento?: string | null } | null;
+  nombreMetodo?: (m: MetodoPago) => string;
+}
+
+export function htmlPrecuenta(p: Pedido, items: PedidoItem[], mesa: string, propinaSugerida: number, d: DatosImpresion = {}) {
   const base = p.subtotal - p.descuento;
   const propina = Math.round((base * propinaSugerida) / 100);
+  const aviso =
+    d.enc?.texto_precuenta ||
+    "Este documento no equivale a factura, pre factura, cuenta de cobro o similares. Por favor no olvide reclamar su factura luego de realizar su pago.";
   return documento(`
-    <div class="c g">IKIGAI</div>
-    <div class="c">FUSION FOOD</div>
-    <div class="c b">PRECUENTA · NO ES FACTURA</div>
-    <div class="c">${esc(mesa)} · Pedido ${p.id}</div>
-    <div class="c">${fechaHora(new Date())}</div>
+    <div class="c" style="font-size:10px">${esc(aviso)}</div>
+    <div class="linea"></div>
+    ${cabecera(d.enc)}
+    <div class="linea"></div>
+    <div class="c b">PRECUENTA</div>
+    <table>
+      <tr><td>Orden Nro</td><td class="n b">${p.id}</td></tr>
+      <tr><td>Fecha</td><td class="n">${fechaHora(new Date())}</td></tr>
+      ${d.mesero ? `<tr><td>Mesero</td><td class="n">${esc(d.mesero)}</td></tr>` : ""}
+      <tr><td>Cliente</td><td class="n">${esc(d.cliente?.nombre ?? p.cliente_nombre ?? "Ocasional")}</td></tr>
+      ${d.cliente?.documento ? `<tr><td>Identificación</td><td class="n">${esc(d.cliente.documento)}</td></tr>` : ""}
+      <tr><td>Mesa</td><td class="n b">${esc(mesa)}</td></tr>
+      ${p.personas ? `<tr><td># Personas</td><td class="n">${p.personas}</td></tr>` : ""}
+    </table>
     <div class="linea"></div>
     <table>${filasItems(items)}</table>
     <div class="linea"></div>
     <table>
-      <tr><td>Subtotal</td><td class="n">${cop(p.subtotal)}</td></tr>
+      <tr><td>Valor bruto</td><td class="n">${cop(p.subtotal)}</td></tr>
       ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
       ${p.costo_domicilio ? `<tr><td>Domicilio</td><td class="n">${cop(p.costo_domicilio)}</td></tr>` : ""}
-      <tr><td class="b">Total</td><td class="n b">${cop(base + p.costo_domicilio)}</td></tr>
+      <tr><td class="b">Total factura</td><td class="n b">${cop(base + p.costo_domicilio)}</td></tr>
       <tr><td>Propina sugerida ${propinaSugerida}%</td><td class="n">${cop(propina)}</td></tr>
-      <tr><td class="b">Total con propina</td><td class="n b">${cop(base + p.costo_domicilio + propina)}</td></tr>
+      <tr><td class="g">TOTAL A PAGAR</td><td class="n g">${cop(base + p.costo_domicilio + propina)}</td></tr>
     </table>
     <div class="linea"></div>
-    <div class="c" style="font-size:10px">La propina es sugerida y corresponde al ${propinaSugerida}% del valor de la cuenta. Puede ser aceptada, rechazada o modificada por usted.</div>
-    <div class="c" style="font-size:10px">Precios con impuesto al consumo incluido.</div>
+    <div style="font-size:11px">¿Desea incluir el valor del servicio en la factura? SÍ ___ NO ___</div>
+    <div class="c" style="font-size:10px">La propina es voluntaria y corresponde al ${propinaSugerida}% del consumo. Puede aceptarla, rechazarla o modificarla.</div>
+    <div class="linea"></div>
+    ${d.usuario ? `<div style="font-size:10px">Orden generada por: ${esc(d.usuario)}</div>` : ""}
   `);
 }
 
@@ -119,29 +158,41 @@ export function htmlRecibo(
   destinoTexto: string,
   pagos: { metodo: MetodoPago; monto: number }[],
   recibido?: number,
+  d: DatosImpresion = {},
 ) {
   const efectivo = pagos.filter((x) => x.metodo === "efectivo").reduce((a, x) => a + x.monto, 0);
   const cambio = recibido && recibido > efectivo ? recibido - efectivo : 0;
+  const nombre = (m: MetodoPago) => d.nombreMetodo?.(m) ?? NOMBRE_METODO[m] ?? m;
   return documento(`
-    <div class="c g">IKIGAI</div>
-    <div class="c">FUSION FOOD</div>
-    <div class="c b">${p.factura_numero ? `DOCUMENTO EQUIVALENTE POS No. ${esc(p.factura_prefijo ?? "")}${p.factura_numero}` : "COMPROBANTE DE PAGO"}</div>
-    <div class="c">${esc(destinoTexto)} · Pedido ${p.id}</div>
-    <div class="c">${fechaHora(new Date())}</div>
+    ${cabecera(d.enc)}
+    <div class="linea"></div>
+    <div class="c b">${p.factura_numero ? `DOCUMENTO EQUIVALENTE POS<br>No. ${esc(p.factura_prefijo ?? "")}${p.factura_numero}` : "COMPROBANTE DE PAGO"}</div>
+    <table>
+      <tr><td>Fecha</td><td class="n">${fechaHora(new Date())}</td></tr>
+      <tr><td>Orden</td><td class="n">${p.id}</td></tr>
+      <tr><td>Mesa</td><td class="n">${esc(destinoTexto)}</td></tr>
+      ${d.mesero ? `<tr><td>Vendedor</td><td class="n">${esc(d.mesero)}</td></tr>` : ""}
+      <tr><td>Cliente</td><td class="n">${esc(d.cliente?.nombre ?? p.cliente_nombre ?? "Ocasional")}</td></tr>
+      ${d.cliente?.documento ? `<tr><td>NIT o C.C.</td><td class="n">${esc(d.cliente.documento)}</td></tr>` : ""}
+    </table>
     <div class="linea"></div>
     <table>${filasItems(items)}</table>
     <div class="linea"></div>
     <table>
-      <tr><td>Subtotal</td><td class="n">${cop(p.subtotal)}</td></tr>
+      <tr><td>Valor bruto</td><td class="n">${cop(p.subtotal)}</td></tr>
       ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
       ${p.costo_domicilio ? `<tr><td>Domicilio</td><td class="n">${cop(p.costo_domicilio)}</td></tr>` : ""}
-      ${p.propina ? `<tr><td>Propina</td><td class="n">${cop(p.propina)}</td></tr>` : ""}
-      <tr><td class="b">TOTAL</td><td class="n b">${cop(p.total)}</td></tr>
-      ${pagos.map((x) => `<tr><td>${NOMBRE_METODO[x.metodo]}</td><td class="n">${cop(x.monto)}</td></tr>`).join("")}
-      ${recibido ? `<tr><td>Recibido</td><td class="n">${cop(recibido)}</td></tr><tr><td>Cambio</td><td class="n">${cop(cambio)}</td></tr>` : ""}
+      <tr><td>Total factura</td><td class="n">${cop(p.subtotal - p.descuento + p.costo_domicilio)}</td></tr>
+      ${p.propina ? `<tr><td>Propina voluntaria</td><td class="n">${cop(p.propina)}</td></tr>` : ""}
+      <tr><td class="g">TOTAL</td><td class="n g">${cop(p.total)}</td></tr>
+      ${recibido ? `<tr><td>Recibe</td><td class="n">${cop(recibido)}</td></tr><tr><td>Cambio</td><td class="n">${cop(cambio)}</td></tr>` : ""}
     </table>
     <div class="linea"></div>
-    <div class="c">¡Gracias por visitarnos!</div>
+    <div class="b">Detalle de las formas de pago</div>
+    <table>${pagos.map((x) => `<tr><td>${esc(nombre(x.metodo))}</td><td class="n">${cop(x.monto)}</td></tr>`).join("")}</table>
+    <div class="linea"></div>
+    <div class="c">${esc(d.enc?.texto_pie || "¡Gracias por su compra!")}</div>
+    ${d.usuario ? `<div class="c" style="font-size:10px">Cajero: ${esc(d.usuario)}</div>` : ""}
     <div class="c" style="font-size:10px">${p.factura_numero ? "Representación impresa. El documento electrónico se envía a la DIAN cuando la facturación electrónica está activa." : "Este comprobante no es factura electrónica."}</div>
   `);
 }
@@ -298,6 +349,10 @@ export interface Encabezado {
   razon_social?: string;
   nit?: string;
   regimen?: string;
+  direccion?: string;
+  telefono?: string;
+  ciudad?: string;
+  texto_precuenta?: string;
   texto_encabezado?: string;
   texto_pie?: string;
 }
@@ -307,6 +362,9 @@ function cabecera(e?: Encabezado) {
     <div class="c g">${esc(e?.nombre || "IKIGAI")}</div>
     ${e?.razon_social ? `<div class="c">${esc(e.razon_social)}</div>` : `<div class="c">FUSION FOOD</div>`}
     ${e?.nit ? `<div class="c">NIT ${esc(e.nit)}</div>` : ""}
+    ${e?.direccion ? `<div class="c">${esc(e.direccion)}</div>` : ""}
+    ${e?.telefono ? `<div class="c">Teléfono ${esc(e.telefono)}</div>` : ""}
+    ${e?.ciudad ? `<div class="c">${esc(e.ciudad)}</div>` : ""}
     ${e?.regimen ? `<div class="c">${esc(e.regimen)}</div>` : ""}
     ${e?.texto_encabezado ? `<div class="c">${esc(e.texto_encabezado)}</div>` : ""}`;
 }
@@ -400,6 +458,7 @@ export function htmlInformeDiario(
   abiertaPor: string,
   cerradaPor: string,
   e?: Encabezado,
+  extra?: { personas?: number; facturasPorMetodo?: Record<string, number> },
 ) {
   const r = c.resumen;
   const metodos = r
@@ -408,7 +467,8 @@ export function htmlInformeDiario(
           const declarado = c.declarado?.[m];
           const sistema = v as number;
           const cajero = m === "efectivo" ? c.efectivo_contado : declarado;
-          return `<tr><td>${NOMBRE_METODO[m as MetodoPago] ?? m}</td><td class="n">${cop(sistema)}</td><td class="n">${cajero == null ? "" : cop(cajero)}</td></tr>`;
+          const cant = extra?.facturasPorMetodo?.[m];
+          return `<tr><td>${NOMBRE_METODO[m as MetodoPago] ?? m}${cant ? `<br><span style="font-size:10px">${cant} facturas</span>` : ""}</td><td class="n">${cop(sistema)}</td><td class="n">${cajero == null ? "" : cop(cajero)}</td></tr>`;
         })
         .join("")
     : "";
@@ -435,6 +495,7 @@ export function htmlInformeDiario(
       <tr><td>Factura inicial</td><td class="n">${esc(r?.factura_desde ?? "")}</td></tr>
       <tr><td>Factura final</td><td class="n">${esc(r?.factura_hasta ?? "")}</td></tr>
       <tr><td>Documentos</td><td class="n">${r?.facturas ?? r?.pedidos ?? 0}</td></tr>
+      ${extra?.personas ? `<tr><td># Personas</td><td class="n">${extra.personas}</td></tr>` : ""}
     </table>
     <div class="linea"></div>
     <table>
@@ -486,7 +547,96 @@ export function encabezadoDe(parametros: Record<string, Record<string, unknown>>
     razon_social: t("razon_social"),
     nit: t("nit"),
     regimen: t("regimen").startsWith("Por definir") ? "" : t("regimen"),
+    direccion: t("direccion"),
+    telefono: t("telefono"),
+    ciudad: t("ciudad"),
+    texto_precuenta: t("texto_precuenta"),
     texto_encabezado: t("texto_encabezado"),
     texto_pie: t("texto_pie"),
   };
+}
+
+// ---------------------------------------------------------------------
+// Propinas: comprobante por persona y comprobante de liquidación
+// ---------------------------------------------------------------------
+export interface PartePropina {
+  orden: number;
+  hora: string;
+  mesa: string | null;
+  factura: string | null;
+  propina: number;
+  personas: number;
+  minutos: number;
+  parte: number;
+  liquidado: string;
+}
+
+export function htmlPropinasPersona(
+  persona: { nombre: string; cargo: string; horas?: number; turnos?: number },
+  partes: PartePropina[],
+  rango: string,
+  e?: Encabezado,
+) {
+  const total = partes.reduce((a, x) => a + x.parte, 0);
+  const filas = partes
+    .map(
+      (x) =>
+        `<tr><td>${fechaCorta(x.hora)} ${hora(x.hora)} ${esc(x.mesa ?? "")} #${x.orden}<br><span style="font-size:10px">${cop(x.propina)} entre ${x.personas}</span></td><td class="n">${cop(x.parte)}</td></tr>`,
+    )
+    .join("");
+  return documento(`
+    ${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">PROPINAS POR PERSONA</div>
+    <div class="c g">${esc(persona.nombre)}</div>
+    <div class="c">${esc(persona.cargo)}</div>
+    <div class="c">${esc(rango)}</div>
+    ${persona.horas != null ? `<div class="c">${persona.turnos ?? 0} turnos · ${String(persona.horas).replace(".", ",")} horas</div>` : ""}
+    <div class="linea"></div>
+    <table>${filas}</table>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Órdenes</td><td class="n">${partes.length}</td></tr>
+      <tr><td>Ya pagado</td><td class="n">${cop(partes.filter((x) => x.liquidado === "Sí").reduce((a, x) => a + x.parte, 0))}</td></tr>
+      <tr><td class="b">TOTAL</td><td class="n b">${cop(total)}</td></tr>
+    </table>
+    <div class="linea"></div>
+    <div class="c" style="font-size:10px">Cada propina se reparte entre quienes marcaron presencia durante la orden.</div>
+    <div class="c" style="font-size:10px">Impreso ${fechaHora(new Date())}</div>
+  `);
+}
+
+export function htmlLiquidacionPropinas(
+  l: { id: number; desde: string; hasta: string; total: number; ordenes: number; forma: string; liquido: string; anulada?: boolean },
+  detalle: { nombre: string; cargo?: string; valor: number; ordenes: number; egreso?: number | null }[],
+  e?: Encabezado,
+) {
+  const firmas = detalle
+    .map(
+      (d) => `
+    <div class="linea"></div>
+    <table><tr><td class="b">${esc(d.nombre)}</td><td class="n b">${cop(d.valor)}</td></tr>
+    <tr><td>${d.ordenes} órdenes${d.egreso ? ` · Egreso E-${d.egreso}` : ""}</td><td></td></tr></table>
+    <br><div>Recibí ____________________</div>`,
+    )
+    .join("");
+  return documento(`
+    ${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">LIQUIDACIÓN DE PROPINAS</div>
+    <div class="c xg">No. ${l.id}</div>
+    ${l.anulada ? `<div class="c inv">ANULADA</div>` : ""}
+    <div class="c">Del ${fechaHora(l.desde)}</div>
+    <div class="c">al ${fechaHora(l.hasta)}</div>
+    <div class="linea"></div>
+    <table>
+      <tr><td>Órdenes con propina</td><td class="n">${l.ordenes}</td></tr>
+      <tr><td>Forma de pago</td><td class="n">${esc(l.forma)}</td></tr>
+      <tr><td class="b">TOTAL</td><td class="n b">${cop(l.total)}</td></tr>
+    </table>
+    ${firmas}
+    <div class="linea"></div>
+    <div>Liquidó: ${esc(l.liquido)}</div>
+    <div class="c" style="font-size:10px">Impreso ${fechaHora(new Date())}</div>
+  `);
 }

@@ -100,6 +100,8 @@ export default function PaginaCaja() {
       porMetodo,
       ingresos,
       egresos,
+      ingEf,
+      egrEf,
       total: pagos.reduce((a, p) => a + p.monto, 0),
       ventas: cobrados.reduce((a, p) => a + p.subtotal - p.descuento, 0),
       propinas: cobrados.reduce((a, p) => a + p.propina, 0),
@@ -157,7 +159,15 @@ export default function PaginaCaja() {
       p_filtros: {},
     });
     const fila = ((data as Record<string, unknown>[]) ?? []).find((x) => Number(x.arqueo) === c.id) ?? null;
-    imprimirHTML(htmlInformeDiario(c, fila, nombre(c.abierta_por), nombre(c.cerrada_por), enc));
+    const [ps, pg] = await Promise.all([
+      supabase.from("pedidos").select("personas").eq("caja_id", c.id).eq("estado", "cerrado"),
+      supabase.from("pagos").select("metodo,pedido_id").eq("caja_id", c.id),
+    ]);
+    const personas = ((ps.data as { personas: number | null }[]) ?? []).reduce((a, x) => a + (x.personas ?? 0), 0);
+    const porMetodo: Record<string, Set<number>> = {};
+    for (const x of (pg.data as { metodo: string; pedido_id: number }[]) ?? []) (porMetodo[x.metodo] ??= new Set()).add(x.pedido_id);
+    const facturasPorMetodo = Object.fromEntries(Object.entries(porMetodo).map(([m, v]) => [m, v.size]));
+    imprimirHTML(htmlInformeDiario(c, fila, nombre(c.abierta_por), nombre(c.cerrada_por), enc, { personas, facturasPorMetodo }));
   }
 
   const conteoBilletes = (
@@ -237,6 +247,35 @@ export default function PaginaCaja() {
               ))}
               {!pagos.length && <li className="py-2 text-humo">Aún no hay pagos en esta caja.</li>}
             </ul>
+            {!ciego && (
+              <>
+                <h3 className="mb-2 mt-5 text-sm font-bold">Cuadre de efectivo</h3>
+                <table className="w-full text-sm">
+                  <tbody className="divide-y divide-arena">
+                    <tr>
+                      <td className="py-1.5">Efectivo de ventas, propinas incluidas</td>
+                      <td className="py-1.5 text-right">{cop(r.porMetodo.efectivo ?? 0)}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5">Más ingresos en efectivo</td>
+                      <td className="py-1.5 text-right">{cop(r.ingEf)}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5">Menos egresos en efectivo</td>
+                      <td className="py-1.5 text-right text-peligro">-{cop(r.egrEf)}</td>
+                    </tr>
+                    <tr>
+                      <td className="py-1.5">Más base en caja</td>
+                      <td className="py-1.5 text-right">{cop(caja.base_inicial)}</td>
+                    </tr>
+                    <tr className="font-bold">
+                      <td className="py-1.5">Total efectivo en caja</td>
+                      <td className="py-1.5 text-right">{cop(r.esperado)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </>
+            )}
           </Tarjeta>
           <Tarjeta>
             <div className="mb-2 flex items-center justify-between">

@@ -6,7 +6,7 @@ import { usePersonal } from "@/components/acceso-personal";
 import { avisar } from "@/components/avisos";
 import { Dato, Encabezado } from "@/components/pos/menu-caja";
 import { AreaTexto, Boton, Campo, Insignia, Interruptor, Modal, Selector, Tarjeta, Vacio } from "@/components/ui";
-import { duracion, hora, inicioDelDia, minutosDesde } from "@/lib/formato";
+import { cop, duracion, hora, inicioDelDia, minutosDesde } from "@/lib/formato";
 import { useTiempoReal } from "@/lib/hooks";
 import { mensajeError } from "@/lib/supabase";
 import type { Asistencia, Perfil, Trabajador } from "@/lib/tipos";
@@ -23,7 +23,7 @@ const deCampo = (v: string) => (v ? new Date(`${v}:00-05:00`).toISOString() : nu
 type Resultado = { accion?: "entrada" | "salida"; nombre?: string; hora?: string; entrada?: string; error?: string };
 
 export default function PaginaPresencia() {
-  const { supabase, perfil, esAdmin } = usePersonal();
+  const { supabase, perfil, esAdmin, puedeCobrar } = usePersonal();
   const [trabajadores, setTrabajadores] = useState<Trabajador[]>([]);
   const [hoy, setHoy] = useState<Asistencia[]>([]);
   const [perfiles, setPerfiles] = useState<Perfil[]>([]);
@@ -32,16 +32,19 @@ export default function PaginaPresencia() {
   const [editando, setEditando] = useState<Trabajador | "nuevo" | null>(null);
   const [corrigiendo, setCorrigiendo] = useState<Asistencia | "nueva" | null>(null);
   const [ahora, setAhora] = useState(() => Date.now());
+  const [misPropinas, setMisPropinas] = useState<{ total: number; ordenes: number; pagado: number } | null>(null);
 
   const cargar = useCallback(async () => {
     const desde = inicioDelDia().toISOString();
-    const [t, a, abiertas, p] = await Promise.all([
+    const [t, a, abiertas, p, mp] = await Promise.all([
       supabase.from("trabajadores").select("*").order("nombre"),
       supabase.from("asistencias").select("*").gte("entrada_at", desde),
       // Más las que siguen abiertas desde ayer
       supabase.from("asistencias").select("*").is("salida_at", null),
       esAdmin ? supabase.from("perfiles").select("*").neq("rol", "cliente").order("nombre") : Promise.resolve({ data: [] }),
+      supabase.rpc("mis_propinas", { p_desde: desde, p_hasta: new Date(Date.now() + 60000).toISOString() }),
     ]);
+    setMisPropinas((mp.data as { total: number; ordenes: number; pagado: number } | null) ?? null);
     const todas = new Map<number, Asistencia>();
     for (const x of [...((a.data as Asistencia[]) ?? []), ...((abiertas.data as Asistencia[]) ?? [])]) todas.set(x.id, x);
     setTrabajadores((t.data as Trabajador[]) ?? []);
@@ -56,7 +59,7 @@ export default function PaginaPresencia() {
     const i = setInterval(() => setAhora(Date.now()), 60000);
     return () => clearInterval(i);
   }, [cargar]);
-  useTiempoReal(supabase, ["asistencias"], cargar);
+  useTiempoReal(supabase, ["asistencias", "pedidos"], cargar);
 
   const abiertas = useMemo(() => new Map(hoy.filter((a) => !a.salida_at).map((a) => [a.trabajador_id, a])), [hoy]);
   const activos = trabajadores.filter((t) => t.activo);
@@ -71,13 +74,11 @@ export default function PaginaPresencia() {
     <div className="mx-auto max-w-6xl p-3 sm:p-5">
       <Encabezado
         titulo="Presencia"
-        texto="Cada persona marca su entrada al llegar y su salida al irse. Las propinas que entran se reparten entre quienes estén adentro en ese momento."
+        texto="Cada persona marca su entrada al llegar y su salida al irse. La propina de cada orden se reparte entre quienes estuvieron mientras la orden estaba abierta."
       >
-        {esAdmin && (
-          <Link href="/pos/informes/reparto-propinas" className="inline-flex rounded-xl border border-arena bg-white px-4 py-2.5 text-sm font-semibold hover:border-oro">
-            Reparto de propinas
-          </Link>
-        )}
+        {puedeCobrar && (<Link href="/pos/propinas" className="inline-flex rounded-xl border border-arena bg-white px-4 py-2.5 text-sm font-semibold hover:border-oro">
+          Propinas del equipo
+        </Link>)}
       </Encabezado>
 
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -94,6 +95,15 @@ export default function PaginaPresencia() {
             <p className="text-lg font-bold">
               {abiertas.has(yo.id) ? `Adentro desde las ${hora(abiertas.get(yo.id)!.entrada_at)}` : "Todavía no has marcado entrada"}
             </p>
+            {misPropinas && (
+              <p className="mt-1 text-sm">
+                Tus propinas de hoy <span className="font-bold text-oro-oscuro">{cop(misPropinas.total)}</span>
+                <span className="text-humo">
+                  {" "}
+                  en {misPropinas.ordenes} órdenes{misPropinas.pagado ? `, ya te pagaron ${cop(misPropinas.pagado)}` : ""}
+                </span>
+              </p>
+            )}
           </div>
           <Boton variante={abiertas.has(yo.id) ? "secundario" : "oro"} tamano="lg" onClick={() => setMarcando(yo)}>
             {abiertas.has(yo.id) ? "Marcar mi salida" : "Marcar mi entrada"}
