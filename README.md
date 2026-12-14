@@ -139,6 +139,8 @@ pueden saltar desde el navegador ni con conocimientos técnicos.
 - Un pedido ya cobrado no se puede anular
 - Los precios los calcula el servidor. Nadie puede cambiar un total desde su pantalla
 - El cierre de caja es ciego: el cajero cuenta el efectivo sin ver cuánto debería haber
+- Caja maneja los parámetros, pero el tope de egresos y el cierre ciego solo los cambia
+  un administrador o el dueño, también en la base de datos
 - Cada acción queda en la auditoría con quién, cuándo y qué: comandas, reimpresiones,
   anulaciones, cobros, cambios de precio y cambios de personal
 - El reporte muestra quién pide más anulaciones y descuentos

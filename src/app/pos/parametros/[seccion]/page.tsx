@@ -14,7 +14,7 @@ import { mensajeError } from "@/lib/supabase";
 
 export default function PaginaSeccion() {
   const { seccion } = useParams<{ seccion: string }>();
-  const { supabase, puedeCobrar } = usePersonal();
+  const { supabase, puedeCobrar, esAdmin } = usePersonal();
   const { parametros, recargar } = useDatosPOS();
   const def = SECCIONES.find((s) => s.clave === seccion);
   const [valores, setValores] = useState<Record<string, unknown>>({});
@@ -64,11 +64,13 @@ export default function PaginaSeccion() {
           <div className="space-y-4">
             {def.campos.map((c) => {
               const v = valores[c.clave];
+              const bloqueado = !!c.soloAdmin && !esAdmin;
+              const nota = bloqueado ? "Solo lo cambia un administrador o el dueño" : c.ayuda;
               if (c.tipo === "booleano") {
                 return (
                   <div key={c.clave} className="rounded-xl bg-marmol p-3">
-                    <Interruptor activo={!!v} alCambiar={(x) => poner(c.clave, x)} etiqueta={c.etiqueta} />
-                    {c.ayuda && <p className="mt-1 text-xs text-humo">{c.ayuda}</p>}
+                    <Interruptor activo={!!v} alCambiar={(x) => poner(c.clave, x)} etiqueta={c.etiqueta} disabled={bloqueado} />
+                    {nota && <p className="mt-1 text-xs text-humo">{nota}</p>}
                   </div>
                 );
               }
@@ -93,7 +95,8 @@ export default function PaginaSeccion() {
                   etiqueta={c.etiqueta}
                   type={numero ? "number" : "text"}
                   value={v === null || v === undefined ? "" : String(v)}
-                  ayuda={c.ayuda}
+                  ayuda={nota}
+                  disabled={bloqueado}
                   onChange={(e) => poner(c.clave, numero ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}
                 />
               );

@@ -286,6 +286,15 @@ async function main() {
   await rpc(caja, "entregar_pedido", { p_pedido_id: pa });
   const pedA3 = (await caja.from("pedidos").select("estado").eq("id", pa).single()).data as any;
   if (pedA3.estado !== "cerrado") { fallos++; console.log("FALLA entregar", pedA3.estado); }
+  // El tope de egresos y el cierre ciego solo los cambia administración
+  const dc = (await caja.from("parametros").select("valores").eq("seccion", "documentos_caja").single()).data as any;
+  const subeTope = await caja.from("parametros").update({ valores: { ...dc.valores, tope_egreso_cajero: 9999999 } }).eq("seccion", "documentos_caja");
+  const quitaCiego = await caja.from("parametros").update({ valores: { ...dc.valores, cierre_ciego: false } }).eq("seccion", "documentos_caja");
+  const otroCaja = await caja.from("parametros").update({ valores: { ...dc.valores, imprimir_comprobante: false } }).eq("seccion", "documentos_caja");
+  const topeAdmin = await admin.from("parametros").update({ valores: { ...dc.valores, tope_egreso_cajero: 250000 } }).eq("seccion", "documentos_caja");
+  console.log("controles de caja:", subeTope.error?.message ?? "CAMBIÓ", "|", quitaCiego.error ? "bloqueado" : "CAMBIÓ", "|", otroCaja.error?.message ?? "caja cambia lo demás", "|", topeAdmin.error?.message ?? "admin cambia el tope");
+  if (!subeTope.error || !quitaCiego.error || otroCaja.error || topeAdmin.error) { fallos++; console.log("FALLA controles de caja"); }
+  await admin.from("parametros").update({ valores: dc.valores }).eq("seccion", "documentos_caja");
   // cierre
   const cierre = await rpc(caja, "cerrar_caja", { p_efectivo_contado: 100000, p_declarado: { efectivo: 100000 } });
   console.log("cierre esperado/dif:", cierre.efectivo_esperado, cierre.diferencia, JSON.stringify(cierre.resumen).slice(0, 300));

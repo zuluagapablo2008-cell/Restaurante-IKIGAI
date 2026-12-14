@@ -8,6 +8,8 @@ export interface CampoParametro {
   tipo: "texto" | "textoLargo" | "numero" | "dinero" | "booleano" | "seleccion";
   opciones?: [string, string][];
   ayuda?: string;
+  // Controles sobre la misma caja: solo los cambia un administrador o el dueño
+  soloAdmin?: boolean;
 }
 
 export interface SeccionParametros {
@@ -148,8 +150,8 @@ export const SECCIONES: SeccionParametros[] = [
     texto: "Controles de egresos, cierre y comprobantes",
     icono: "📂",
     campos: [
-      { clave: "tope_egreso_cajero", etiqueta: "Egreso máximo que registra caja sin administrador", tipo: "dinero" },
-      { clave: "cierre_ciego", etiqueta: "Cierre ciego, caja no ve el efectivo esperado", tipo: "booleano" },
+      { clave: "tope_egreso_cajero", etiqueta: "Egreso máximo que registra caja sin administrador", tipo: "dinero", soloAdmin: true },
+      { clave: "cierre_ciego", etiqueta: "Cierre ciego, caja no ve el efectivo esperado", tipo: "booleano", soloAdmin: true },
       { clave: "imprimir_comprobante", etiqueta: "Imprimir comprobante de cada ingreso y egreso", tipo: "booleano" },
     ],
   },

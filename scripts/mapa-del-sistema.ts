@@ -270,9 +270,9 @@ hoja(
   [
     ["Reglas en la base de datos", "Cada acción de dinero pasa por una función que revisa el rol. Saltarse la pantalla no sirve"],
     ["El restaurante vive solo", "Caja maneja carta, eventos, personas, descuentos, cortesías, tablas, parámetros y propinas. Con los dueños quedan solo las anulaciones"],
-    ["Cierre ciego", "El cajero cuenta sin ver cuánto debería haber. La diferencia queda registrada"],
+    ["Cierre ciego", "El cajero cuenta sin ver cuánto debería haber. La diferencia queda registrada. Solo un administrador o el dueño lo apaga"],
     ["Conteo por billetes", "Apertura y cierre se cuentan por denominación"],
-    ["Tope de egresos", "Un cajero no puede sacar más del tope configurado en Parámetros sin un administrador"],
+    ["Tope de egresos", "Un cajero no puede sacar más del tope configurado en Parámetros sin un administrador. Caja no puede cambiar su propio tope"],
     ["Anulaciones solo con los dueños", "Anular productos u órdenes ya enviadas lo aprueba solo admin o dueño. Queda quién, cuándo y por qué"],
     ["Cortesías y descuentos", "Caja los aplica de una y aprueba los que piden los meseros. Todos salen en sus informes con valor, motivo y quién"],
     ["Unir y separar cuentas", "Quedan en la auditoría y en el informe de cambios de cuenta. Una cuenta unida queda cerrada con la referencia a la otra"],
