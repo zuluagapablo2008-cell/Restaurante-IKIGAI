@@ -41,6 +41,7 @@ function documento(cuerpo: string) {
   .item { font-size: 16px; font-weight: bold; margin-top: 4px; }
   .nota { font-size: 14px; margin-left: 14px; }
   .inv { background: #000; color: #fff; padding: 2px 4px; }
+  .qr svg { width: 34mm; height: 34mm; margin: 2mm auto; display: block; }
 </style></head><body>${cuerpo}</body></html>`;
 }
 
@@ -110,6 +111,8 @@ export interface DatosImpresion {
   usuario?: string;
   cliente?: { nombre: string; documento?: string | null } | null;
   nombreMetodo?: (m: MetodoPago) => string;
+  // Datos de la factura electrónica: resolución, CUFE y el QR ya dibujado en SVG
+  factura?: { resolucion?: string | null; cufe?: string | null; qrSvg?: string | null } | null;
 }
 
 export function htmlPrecuenta(p: Pedido, items: PedidoItem[], mesa: string, propinaSugerida: number, d: DatosImpresion = {}) {
@@ -166,14 +169,15 @@ export function htmlRecibo(
   return documento(`
     ${cabecera(d.enc)}
     <div class="linea"></div>
-    <div class="c b">${p.factura_numero ? `DOCUMENTO EQUIVALENTE POS<br>No. ${esc(p.factura_prefijo ?? "")}${p.factura_numero}` : "COMPROBANTE DE PAGO"}</div>
+    <div class="c b">${p.factura_numero ? `FACTURA ELECTRÓNICA DE VENTA<br>No. ${esc(p.factura_prefijo ?? "")}${p.factura_numero}` : "COMPROBANTE DE PAGO"}</div>
+    ${p.factura_numero && d.factura?.resolucion ? `<div class="c" style="font-size:10px">Resolución DIAN ${esc(d.factura.resolucion)}</div>` : ""}
     <table>
       <tr><td>Fecha</td><td class="n">${fechaHora(new Date())}</td></tr>
       <tr><td>Orden</td><td class="n">${p.id}</td></tr>
       <tr><td>Mesa</td><td class="n">${esc(destinoTexto)}</td></tr>
       ${d.mesero ? `<tr><td>Vendedor</td><td class="n">${esc(d.mesero)}</td></tr>` : ""}
-      <tr><td>Cliente</td><td class="n">${esc(d.cliente?.nombre ?? p.cliente_nombre ?? "Ocasional")}</td></tr>
-      ${d.cliente?.documento ? `<tr><td>NIT o C.C.</td><td class="n">${esc(d.cliente.documento)}</td></tr>` : ""}
+      <tr><td>Cliente</td><td class="n">${esc(d.cliente?.nombre ?? (p.factura_numero ? "Consumidor final" : (p.cliente_nombre ?? "Ocasional")))}</td></tr>
+      ${d.cliente?.documento ? `<tr><td>NIT o C.C.</td><td class="n">${esc(d.cliente.documento)}</td></tr>` : p.factura_numero ? `<tr><td>NIT o C.C.</td><td class="n">222222222222</td></tr>` : ""}
     </table>
     <div class="linea"></div>
     <table>${filasItems(items)}</table>
@@ -193,7 +197,16 @@ export function htmlRecibo(
     <div class="linea"></div>
     <div class="c">${esc(d.enc?.texto_pie || "¡Gracias por su compra!")}</div>
     ${d.usuario ? `<div class="c" style="font-size:10px">Cajero: ${esc(d.usuario)}</div>` : ""}
-    <div class="c" style="font-size:10px">${p.factura_numero ? "Representación impresa. El documento electrónico se envía a la DIAN cuando la facturación electrónica está activa." : "Este comprobante no es factura electrónica."}</div>
+    ${
+      !p.factura_numero
+        ? `<div class="c" style="font-size:10px">Este comprobante no es factura electrónica.</div>`
+        : d.factura?.cufe
+          ? `<div class="linea"></div>
+    ${d.factura.qrSvg ? `<div class="c qr">${d.factura.qrSvg}</div>` : ""}
+    <div class="c" style="font-size:9px;word-break:break-all">CUFE ${esc(d.factura.cufe)}</div>
+    <div class="c" style="font-size:10px">Representación gráfica de la factura electrónica de venta</div>`
+          : `<div class="c" style="font-size:10px">Factura electrónica en validación con la DIAN. Se puede reimprimir con el CUFE y el QR desde Documentos DIAN.</div>`
+    }
   `);
 }
 

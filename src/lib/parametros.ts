@@ -33,12 +33,12 @@ export const RESOLUCIONES: DefTabla = {
       etiqueta: "Tipo de documento",
       tipo: "seleccion",
       opciones: [
-        ["pos_electronico", "Documento equivalente POS electrónico"],
         ["factura_electronica", "Factura electrónica de venta"],
         ["contingencia", "Contingencia"],
+        ["pos_electronico", "POS electrónico, solo histórico"],
         ["pos_papel", "POS en papel, solo histórico"],
       ],
-      porDefecto: "pos_electronico",
+      porDefecto: "factura_electronica",
       enLista: true,
     },
     { clave: "numero", etiqueta: "Número de resolución", tipo: "texto", requerido: true, enLista: true },
@@ -156,7 +156,7 @@ export const SECCIONES: SeccionParametros[] = [
   {
     clave: "facturacion_electronica",
     titulo: "Facturación electrónica",
-    texto: "Conexión con la DIAN por medio del proveedor tecnológico",
+    texto: "Toda venta sale como factura electrónica de venta, con los datos del cliente o a consumidor final. Se envía a la DIAN por medio del proveedor tecnológico",
     icono: "🏛️",
     campos: [
       { clave: "activa", etiqueta: "Enviar documentos a la DIAN", tipo: "booleano", ayuda: "Actívalo solo cuando el proveedor esté configurado y probado" },
@@ -170,20 +170,13 @@ export const SECCIONES: SeccionParametros[] = [
         ],
       },
       { clave: "ambiente", etiqueta: "Ambiente", tipo: "seleccion", opciones: [["pruebas", "Habilitación y pruebas"], ["produccion", "Producción"]] },
-      {
-        clave: "documento",
-        etiqueta: "Documento por defecto",
-        tipo: "seleccion",
-        opciones: [
-          ["pos_electronico", "Documento equivalente POS electrónico"],
-          ["factura_electronica", "Factura electrónica de venta"],
-        ],
-      },
-      { clave: "valor_uvt", etiqueta: "Valor de la UVT del año", tipo: "dinero", ayuda: "2026 es 52.374" },
-      { clave: "tope_pos_uvt", etiqueta: "UVT desde las que se piden datos del cliente", tipo: "numero" },
       { clave: "correo_copia", etiqueta: "Correo que recibe copia de cada documento", tipo: "texto" },
     ],
-    preguntas: ["¿Ya tienen proveedor tecnológico o facturan gratis en el portal de la DIAN?", "¿Ya tienen la habilitación como facturadores electrónicos?"],
+    preguntas: [
+      "¿Ya tienen la resolución de factura electrónica de la DIAN con su prefijo y rango?",
+      "¿Ya registraron a Siigo como proveedor tecnológico en el portal de la DIAN?",
+      "¿El plan de Siigo trae credenciales de API y cuántos documentos al mes incluye?",
+    ],
   },
   {
     clave: "tienda_virtual",

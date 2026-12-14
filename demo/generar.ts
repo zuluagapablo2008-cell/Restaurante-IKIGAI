@@ -58,7 +58,7 @@ async function main() {
 
   // Tablas de ejemplo: resolución, costos, cocina y un cliente con crédito
   const res = await jefe.from("resoluciones").insert({
-    tipo: "pos_electronico", numero: "18764000000000", fecha: "2026-01-15", prefijo: "POS", desde: 7000, hasta: 20000, siguiente: 7000,
+    tipo: "factura_electronica", numero: "18764000000000", fecha: "2026-01-15", prefijo: "FE", desde: 7000, hasta: 20000, siguiente: 7000,
     vigente_desde: "2026-01-15", vigente_hasta: "2028-01-15", activa: true, notas: "Resolución de ejemplo, cambiar por la real",
   });
   if (res.error) throw new Error(res.error.message);

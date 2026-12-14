@@ -32,9 +32,12 @@ async function main() {
   const mesas = (await caja.from("mesas").select("*")).data as any[];
   const prods = (await caja.from("productos").select("*")).data as any[];
   // resolución
-  const res = await admin.from("resoluciones").insert({ numero: "18764000000001", fecha: "2026-01-01", prefijo: "POS", desde: 7000, hasta: 7002, siguiente: 7000, vigente_desde: "2026-01-01", vigente_hasta: "2027-12-31", activa: true });
+  // Solo factura electrónica: no deja activar una resolución de POS
+  const resPos = await admin.from("resoluciones").insert({ tipo: "pos_electronico", numero: "1", fecha: "2026-01-01", prefijo: "POS", desde: 1, hasta: 9, siguiente: 1, vigente_desde: "2026-01-01", vigente_hasta: "2027-12-31", activa: true });
+  if (!resPos.error) { fallos++; console.log("DEBIÓ FALLAR resolución POS"); } else console.log("  bloqueado ok: resolución POS ->", resPos.error.message);
+  const res = await admin.from("resoluciones").insert({ numero: "18764000000001", fecha: "2026-01-01", prefijo: "FE", desde: 7000, hasta: 7002, siguiente: 7000, vigente_desde: "2026-01-01", vigente_hasta: "2027-12-31", activa: true });
   if (res.error) { fallos++; console.log("res", res.error.message); }
-  const feOn = await admin.from("parametros").update({ valores: { activa: true, proveedor: "simulado", ambiente: "pruebas", documento: "pos_electronico", valor_uvt: 52374, tope_pos_uvt: 5 } }).eq("seccion", "facturacion_electronica");
+  const feOn = await admin.from("parametros").update({ valores: { activa: true, proveedor: "simulado", ambiente: "pruebas", documento: "factura_electronica" } }).eq("seccion", "facturacion_electronica");
   if (feOn.error) { fallos++; console.log("fe", feOn.error.message); }
   const conceptos = (await caja.from("conceptos_caja").select("*")).data as any[];
   const C = (s: string) => conceptos.find((c) => c.sistema === s || c.nombre === s).id;
@@ -118,6 +121,7 @@ async function main() {
   const cola = (await caja.from("documentos_electronicos").select("*")).data as any[];
   console.log("documentos en cola:", cola.map((d) => `${d.tipo}:${d.prefijo ?? ""}${d.numero ?? ""}:${d.estado}`));
   if (!cola.length) { fallos++; console.log("FALLA no se encoló ningún documento"); }
+  if (cola.some((d) => d.tipo === "pos_electronico")) { fallos++; console.log("FALLA quedó un documento POS en la cola"); }
   await rpc(caja, "_documento_dian", { p_id: cola[0]?.id ?? 0 }, false);
   await rpc(caja, "_tomar_pendientes_dian", { p_limite: 5 }, false);
   const acceso = {

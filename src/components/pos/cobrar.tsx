@@ -9,7 +9,7 @@ import { SelectorTercero } from "@/components/pos/menu-caja";
 import { Boton, Modal } from "@/components/ui";
 import { cop, NOMBRE_METODO } from "@/lib/formato";
 import { encabezadoDe, htmlRecibo, imprimirHTML, type DatosImpresion } from "@/lib/impresion";
-import { dispararEnvioDian } from "@/lib/dian-cliente";
+import { dispararEnvioDian, facturaDePedido, type DatosFacturaElectronica } from "@/lib/dian-cliente";
 import { mensajeError } from "@/lib/supabase";
 import type { Bono, MetodoPago, Pedido, PedidoItem, Tercero } from "@/lib/tipos";
 
@@ -17,6 +17,7 @@ interface ResultadoCobro {
   factura_prefijo: string | null;
   factura_numero: number | null;
   tipo_documento: string | null;
+  resolucion: string | null;
   presentes_propina: number;
 }
 
@@ -65,6 +66,9 @@ export function ModalCobrar({
   const [tercero, setTercero] = useState<Tercero | null>(null);
   const [verTercero, setVerTercero] = useState(false);
   const [bonos, setBonos] = useState<Record<string, Bono | null>>({});
+  // Factura electrónica de la venta: null mientras la DIAN responde
+  const [fe, setFe] = useState<DatosFacturaElectronica | null>(null);
+  const [esperandoDian, setEsperandoDian] = useState(false);
   const { formasPago, parametros, personal } = useDatosPOS();
   const { perfil } = usePersonal();
 
@@ -74,6 +78,7 @@ export function ModalCobrar({
     usuario: perfil.nombre,
     cliente: tercero ? { nombre: tercero.nombre, documento: tercero.documento } : null,
     nombreMetodo: (m) => formasPago.find((f) => f.codigo === m)?.nombre ?? NOMBRE_METODO[m] ?? m,
+    factura: { resolucion: cobrado?.resultado?.resolucion ?? null, cufe: fe?.cufe ?? null, qrSvg: fe?.qrSvg ?? null },
   };
   const metodo0 = metodoInicial(pedido);
   const canal = pedido.canal;
@@ -119,9 +124,7 @@ export function ModalCobrar({
   const nombreMetodo = (m: MetodoPago) => formasPago.find((f) => f.codigo === m)?.nombre ?? NOMBRE_METODO[m];
   const pideReferencia = (m: MetodoPago) => m === "bono" || m === "retencion" || !!formasPago.find((f) => f.codigo === m)?.pide_referencia;
   const usaCredito = pagos.some((p) => p.metodo === "credito" && p.monto > 0);
-  const fe = parametros.facturacion_electronica ?? {};
-  const topePOS = Number(fe.tope_pos_uvt ?? 5) * Number(fe.valor_uvt ?? 52374);
-  const superaTope = !!fe.activa && total > topePOS;
+  const feActiva = parametros.facturacion_electronica?.activa === true;
   const faltaReferencia = pagos.some((p) => p.monto > 0 && (p.metodo === "bono" || p.metodo === "retencion") && !p.referencia.trim());
   const bonoMalo = pagos.some((p) => {
     if (p.metodo !== "bono" || !p.referencia.trim()) return false;
@@ -156,13 +159,27 @@ export function ModalCobrar({
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
     const r = (data as ResultadoCobro) ?? null;
-    if (fe.activa && r?.factura_numero) void dispararEnvioDian(supabase);
     avisar(r?.factura_numero ? `Factura ${r.factura_prefijo ?? ""}${r.factura_numero} registrada` : `Pedido ${pedido.id} cobrado`);
     const final = { ...pedido, propina, total, factura_prefijo: r?.factura_prefijo ?? null, factura_numero: r?.factura_numero ?? null };
     setCobrado({ pedido: final, pagos: filas, resultado: r });
+    // La factura va a la DIAN de una. Se espera el CUFE unos segundos para imprimirlo con su QR.
+    // Si no llega, la venta queda en cola y se reimprime desde Documentos DIAN
+    let datosFe: DatosFacturaElectronica | null = null;
+    if (feActiva && r?.factura_numero) {
+      setEsperandoDian(true);
+      await Promise.race([dispararEnvioDian(supabase), new Promise((ok) => setTimeout(ok, 10000))]);
+      datosFe = await facturaDePedido(supabase, pedido.id);
+      setFe(datosFe);
+      setEsperandoDian(false);
+    }
     // Parámetro de facturación: imprimir el comprobante sin preguntar
     if (parametros.facturacion?.imprimir_al_cobrar === true)
-      void imprimirHTML(htmlRecibo(final, items, destino, filas, typeof recibido === "number" ? recibido : undefined, datosImpresion));
+      void imprimirHTML(
+        htmlRecibo(final, items, destino, filas, typeof recibido === "number" ? recibido : undefined, {
+          ...datosImpresion,
+          factura: { resolucion: r?.resolucion ?? null, cufe: datosFe?.cufe ?? null, qrSvg: datosFe?.qrSvg ?? null },
+        }),
+      );
   }
 
   if (cobrado) {
@@ -175,6 +192,19 @@ export function ModalCobrar({
             <p className="mt-1 text-sm font-semibold">
               Factura {cobrado.resultado.factura_prefijo}
               {cobrado.resultado.factura_numero}
+            </p>
+          )}
+          {cobrado.resultado?.factura_numero && feActiva && (
+            <p
+              className={`mx-auto mt-2 max-w-sm rounded-xl px-3 py-2 text-xs ${
+                esperandoDian ? "bg-marmol text-humo" : fe?.cufe ? "bg-ok/10 text-ok" : "bg-alerta/10 text-alerta"
+              }`}
+            >
+              {esperandoDian
+                ? "Enviando la factura electrónica a la DIAN…"
+                : fe?.cufe
+                  ? "Factura electrónica validada. El comprobante sale con el CUFE y el QR"
+                  : `La DIAN no respondió todavía${fe?.mensaje ? `: ${fe.mensaje}` : ""}. Quedó en cola y se reintenta en Documentos DIAN`}
             </p>
           )}
           {cobrado.pedido.propina > 0 && (
@@ -190,6 +220,7 @@ export function ModalCobrar({
           <Boton
             variante="secundario"
             tamano="lg"
+            disabled={esperandoDian}
             onClick={() =>
               imprimirHTML(
                 htmlRecibo(cobrado.pedido, items, destino, cobrado.pagos, typeof recibido === "number" ? recibido : undefined, datosImpresion),
@@ -315,7 +346,7 @@ export function ModalCobrar({
       </div>
 
       <div className="mt-4">
-        {usaCredito || verTercero || superaTope ? (
+        {usaCredito || verTercero ? (
           <SelectorTercero
             supabase={supabase}
             valor={tercero}
@@ -327,11 +358,6 @@ export function ModalCobrar({
           <button className="text-sm font-semibold text-oro-oscuro" onClick={() => setVerTercero(true)}>
             + Factura a nombre de un cliente
           </button>
-        )}
-        {superaTope && !tercero && (
-          <p className="mt-2 rounded-xl bg-alerta/10 p-2 text-xs text-alerta">
-            La venta supera {cop(topePOS)}. Pide nombre y documento del cliente para la factura electrónica.
-          </p>
         )}
       </div>
 

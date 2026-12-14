@@ -248,12 +248,18 @@ Las llaves de servicio y de Google nunca llevan `NEXT_PUBLIC`.
 
 ## Facturación electrónica
 
+Toda venta sale como factura electrónica de venta, a nombre del cliente o de
+consumidor final. No se usa el documento equivalente POS electrónico y la base no
+deja activar una resolución de POS. El proveedor previsto es Siigo.
+
 El sistema no firma XML ni habla directo con la DIAN. Lo hace un proveedor
 tecnológico autorizado. Al cobrar, la venta toma el número de la resolución y, si
 la facturación electrónica está activa en Parámetros, queda en cola. El servidor
 la envía por `/api/dian/enviar` con los productos, la base, el impuesto, la
 propina aparte, los pagos con su código DIAN y el comprador. El proveedor
-devuelve el CUFE y el QR.
+devuelve el CUFE y el QR. La caja espera unos segundos la respuesta y el
+comprobante sale con el CUFE y el QR. Si no llega, la venta queda en cola y se
+reimprime desde Documentos DIAN.
 
 - Sin proveedor funciona en modo simulado: calcula un CUFE de prueba con la
   fórmula oficial, dice qué datos faltan y no envía nada

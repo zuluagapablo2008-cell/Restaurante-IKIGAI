@@ -250,12 +250,13 @@ hoja(
     [1, "Cobro con número", "Al cobrar, la venta toma el siguiente número de la resolución activa"],
     [2, "Cola", "Si la facturación electrónica está activa, la base crea el documento pendiente. Igual con cada devolución aprobada, como nota crédito"],
     [3, "Envío", "La caja pide al servidor que envíe. El servidor arma el documento con productos, base, impuesto al consumo, propina aparte, pagos con código DIAN y comprador"],
-    [4, "Proveedor", "El proveedor genera el XML, lo firma, lo valida con la DIAN y devuelve el CUFE o CUDE y el QR"],
+    [4, "Proveedor", "El proveedor genera el XML, lo firma, lo valida con la DIAN y devuelve el CUFE y el QR. La caja espera unos segundos y el comprobante sale con ellos"],
     [5, "Respuesta", "Queda aceptado, rechazado o con error, con el mensaje. Se puede reintentar desde Documentos DIAN"],
     [6, "Seguridad", "La llave del proveedor vive solo en el servidor en DIAN_PROVEEDOR_URL, DIAN_PROVEEDOR_TOKEN y DIAN_CLAVE_TECNICA. Nunca en el navegador ni en la base"],
     [7, "Modo simulado", "Mientras no haya proveedor, calcula un CUFE de prueba con la fórmula oficial y dice qué falta. Nada llega a la DIAN"],
-    [8, "Tope POS", "El documento equivalente POS electrónico aplica hasta 5 UVT. Si el cliente pide factura o supera el tope, se pide su NIT y nombre"],
-    ["", "Falta para activar", "NIT y razón social, responsabilidad fiscal, resolución real, proveedor tecnológico contratado con su API y clave técnica, pruebas de habilitación"],
+    [8, "Solo factura electrónica", "Toda venta sale como factura electrónica de venta. Si el cliente da sus datos va a su nombre, si no a consumidor final 222222222222. No se usa el POS electrónico y la base no deja activar una resolución de POS"],
+    [9, "Reimprimir", "Desde Documentos DIAN se reimprime cualquier factura con su CUFE y su QR"],
+    ["", "Falta para activar", "NIT y razón social, responsabilidad fiscal, resolución de factura electrónica, Siigo como proveedor tecnológico con credenciales de API, el conector de Siigo y pruebas de habilitación"],
   ],
 );
 

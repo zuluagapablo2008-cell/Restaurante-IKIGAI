@@ -7,9 +7,11 @@ import { avisar } from "@/components/avisos";
 import { useDatosPOS } from "@/components/pos/datos-pos";
 import { Dato, Encabezado, SinPermiso } from "@/components/pos/menu-caja";
 import { Boton, Insignia, Modal, Tarjeta, Vacio } from "@/components/ui";
-import { fechaHora } from "@/lib/formato";
+import { fechaHora, NOMBRE_CANAL } from "@/lib/formato";
+import { encabezadoDe, htmlRecibo, imprimirHTML } from "@/lib/impresion";
+import type { Mesa, MetodoPago, Pedido, PedidoItem, Tercero } from "@/lib/tipos";
 import { NOMBRE_DOCUMENTO, type TipoDocumento } from "@/lib/dian";
-import { dispararEnvioDian } from "@/lib/dian-cliente";
+import { dispararEnvioDian, facturaDePedido } from "@/lib/dian-cliente";
 import { useTiempoReal } from "@/lib/hooks";
 import { mensajeError } from "@/lib/supabase";
 
@@ -37,7 +39,7 @@ const ESTADOS = ["todos", "pendiente", "enviado", "aceptado", "rechazado", "erro
 
 export default function PaginaDian() {
   const { supabase, puedeCobrar } = usePersonal();
-  const { parametros } = useDatosPOS();
+  const { parametros, formasPago } = useDatosPOS();
   const fe = (parametros.facturacion_electronica ?? {}) as { activa?: boolean; proveedor?: string; ambiente?: string };
   const [docs, setDocs] = useState<DocumentoElectronico[]>([]);
   const [filtro, setFiltro] = useState<(typeof ESTADOS)[number]>("todos");
@@ -55,6 +57,35 @@ export default function PaginaDian() {
   useTiempoReal(supabase, ["documentos_electronicos"], cargar);
 
   if (!puedeCobrar) return <SinPermiso />;
+
+  // Reimprime la factura de una venta con su CUFE y su QR
+  async function imprimirFactura(d: DocumentoElectronico) {
+    if (!d.pedido_id) return;
+    const [p, it, pg] = await Promise.all([
+      supabase.from("pedidos").select("*").eq("id", d.pedido_id).single(),
+      supabase.from("pedido_items").select("*").eq("pedido_id", d.pedido_id).neq("estado", "anulado").order("id"),
+      supabase.from("pagos").select("metodo, monto").eq("pedido_id", d.pedido_id).order("id"),
+    ]);
+    const pedido = p.data as (Pedido & { tercero_id?: number | null; resolucion_id?: number | null }) | null;
+    if (!pedido) return avisar("No se encontró la venta", "error");
+    const [mesa, tercero, res, fe] = await Promise.all([
+      pedido.mesa_id ? supabase.from("mesas").select("*").eq("id", pedido.mesa_id).maybeSingle() : Promise.resolve({ data: null }),
+      pedido.tercero_id ? supabase.from("terceros").select("*").eq("id", pedido.tercero_id).maybeSingle() : Promise.resolve({ data: null }),
+      pedido.resolucion_id ? supabase.from("resoluciones").select("numero").eq("id", pedido.resolucion_id).maybeSingle() : Promise.resolve({ data: null }),
+      facturaDePedido(supabase, d.pedido_id),
+    ]);
+    const m = mesa.data as Mesa | null;
+    const t = tercero.data as Tercero | null;
+    const destino = pedido.canal === "mesa" ? (m?.nombre ?? "Mesa") : NOMBRE_CANAL[pedido.canal];
+    imprimirHTML(
+      htmlRecibo(pedido, (it.data as PedidoItem[]) ?? [], destino, (pg.data as { metodo: MetodoPago; monto: number }[]) ?? [], undefined, {
+        enc: encabezadoDe(parametros),
+        cliente: t && t.documento !== "222222222222" ? { nombre: t.nombre, documento: t.documento } : null,
+        nombreMetodo: (x) => formasPago.find((f) => f.codigo === x)?.nombre ?? x,
+        factura: { resolucion: (res.data as { numero: string } | null)?.numero ?? null, cufe: fe?.cufe ?? null, qrSvg: fe?.qrSvg ?? null },
+      }),
+    );
+  }
 
   const cuenta = (e: string) => docs.filter((d) => d.estado === e).length;
   const lista = filtro === "todos" ? docs : docs.filter((d) => d.estado === filtro);
@@ -200,6 +231,11 @@ export default function PaginaDian() {
               </a>
             )}
             {ver.mensaje && <p className="rounded-xl bg-marmol p-3">{ver.mensaje}</p>}
+            {ver.tipo === "factura_electronica" && ver.pedido_id && (
+              <Boton variante="secundario" onClick={() => imprimirFactura(ver)}>
+                Imprimir factura{ver.cufe ? " con CUFE y QR" : ""}
+              </Boton>
+            )}
             {ver.respuesta != null && (
               <details>
                 <summary className="cursor-pointer font-semibold">Datos enviados y respuesta del proveedor</summary>
