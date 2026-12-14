@@ -45,7 +45,14 @@ export function ModalCobrar({
   propinaSugerida,
   supabase,
   alCobrar,
+  imprimir = "prefactura",
+  alPagar,
 }: {
+  // Se llama apenas queda registrado el pago, antes de esperar a la DIAN
+  alPagar?: () => void;
+  // En mesa la prefactura sale al pagar. En domicilio la prefactura ya
+  // salió con la comanda, así que el cobro no imprime
+  imprimir?: "prefactura" | "ninguno";
   abierto: boolean;
   alCerrar: () => void;
   pedido: Pedido;
@@ -159,7 +166,8 @@ export function ModalCobrar({
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
     const r = (data as ResultadoCobro) ?? null;
-    avisar(r?.factura_numero ? `Factura ${r.factura_prefijo ?? ""}${r.factura_numero} registrada` : `Pedido ${pedido.id} cobrado`);
+    avisar(`Pedido ${pedido.id} cobrado`);
+    alPagar?.();
     const final = { ...pedido, propina, total, factura_prefijo: r?.factura_prefijo ?? null, factura_numero: r?.factura_numero ?? null };
     setCobrado({ pedido: final, pagos: filas, resultado: r });
     // La factura va a la DIAN de una. Se espera el CUFE unos segundos para imprimirlo con su QR.
@@ -172,14 +180,30 @@ export function ModalCobrar({
       setFe(datosFe);
       setEsperandoDian(false);
     }
-    // Parámetro de facturación: imprimir el comprobante sin preguntar
-    if (parametros.facturacion?.imprimir_al_cobrar === true)
+    // Al pagar sale la prefactura para el cliente. Se apaga en Parámetros, Facturación
+    if (imprimir === "prefactura" && parametros.facturacion?.imprimir_al_cobrar !== false)
       void imprimirHTML(
         htmlRecibo(final, items, destino, filas, typeof recibido === "number" ? recibido : undefined, {
           ...datosImpresion,
-          factura: { resolucion: r?.resolucion ?? null, cufe: datosFe?.cufe ?? null, qrSvg: datosFe?.qrSvg ?? null },
+          documento: "prefactura",
+          factura: datosDeFactura(r, datosFe),
         }),
       );
+  }
+
+  function datosDeFactura(r: ResultadoCobro | null, d: DatosFacturaElectronica | null): DatosImpresion["factura"] {
+    return { resolucion: r?.resolucion ?? null, prefijo: d?.prefijo, numero: d?.numero, estado: d?.estado, cufe: d?.cufe ?? null, qrSvg: d?.qrSvg ?? null };
+  }
+
+  function imprimirDocumento(documento: "prefactura" | "factura") {
+    if (!cobrado) return;
+    void imprimirHTML(
+      htmlRecibo(cobrado.pedido, items, destino, cobrado.pagos, typeof recibido === "number" ? recibido : undefined, {
+        ...datosImpresion,
+        documento,
+        factura: datosDeFactura(cobrado.resultado, fe),
+      }),
+    );
   }
 
   if (cobrado) {
@@ -190,8 +214,7 @@ export function ModalCobrar({
           <p className="text-4xl font-bold">{cop(cobrado.pedido.total)}</p>
           {cobrado.resultado?.factura_numero && (
             <p className="mt-1 text-sm font-semibold">
-              Factura {cobrado.resultado.factura_prefijo}
-              {cobrado.resultado.factura_numero}
+              Factura electrónica {fe?.numero ? `${fe.prefijo ?? ""}${fe.numero}` : `${cobrado.resultado.factura_prefijo ?? ""}${cobrado.resultado.factura_numero}`}
             </p>
           )}
           {cobrado.resultado?.factura_numero && feActiva && (
@@ -201,9 +224,9 @@ export function ModalCobrar({
               }`}
             >
               {esperandoDian
-                ? "Enviando la factura electrónica a la DIAN…"
+                ? "Siigo está enviando la factura electrónica a la DIAN…"
                 : fe?.cufe
-                  ? "Factura electrónica validada. El comprobante sale con el CUFE y el QR"
+                  ? "La DIAN aceptó la factura electrónica"
                   : `La DIAN no respondió todavía${fe?.mensaje ? `: ${fe.mensaje}` : ""}. Quedó en cola y se reintenta en Documentos DIAN`}
             </p>
           )}
@@ -217,18 +240,14 @@ export function ModalCobrar({
           )}
         </div>
         <div className="mt-6 grid gap-2">
-          <Boton
-            variante="secundario"
-            tamano="lg"
-            disabled={esperandoDian}
-            onClick={() =>
-              imprimirHTML(
-                htmlRecibo(cobrado.pedido, items, destino, cobrado.pagos, typeof recibido === "number" ? recibido : undefined, datosImpresion),
-              )
-            }
-          >
-            Imprimir comprobante
+          <Boton variante="secundario" tamano="lg" disabled={esperandoDian} onClick={() => imprimirDocumento("prefactura")}>
+            {imprimir === "prefactura" ? "Imprimir otra vez la prefactura" : "Imprimir prefactura"}
           </Boton>
+          {cobrado.resultado?.factura_numero && (
+            <Boton variante="secundario" tamano="lg" disabled={esperandoDian || !fe?.cufe} onClick={() => imprimirDocumento("factura")}>
+              Imprimir factura electrónica con CUFE y QR
+            </Boton>
+          )}
           <Boton variante="primario" tamano="lg" onClick={alCobrar}>
             Listo
           </Boton>

@@ -11,7 +11,33 @@ import type { Configuracion, MetodoPago, Pedido, PedidoItem } from "@/lib/tipos"
 
 const METODOS: MetodoPago[] = ["efectivo", "tarjeta", "transferencia", "nequi", "wompi"];
 
-// Vista previa de la factura del pedido. Se revisa, se corrige y se imprime
+// Prefactura del domicilio. Sale junto con la comanda cuando el pedido se
+// manda a cocina: con el pago por delante o cuando paga al recibir
+export async function imprimirPrefacturaDomicilio(supabase: SupabaseClient, pedidoId: number, config: Configuracion) {
+  const [p, i] = await Promise.all([
+    supabase.from("pedidos").select("*").eq("id", pedidoId).single(),
+    supabase.from("pedido_items").select("*").eq("pedido_id", pedidoId).order("id"),
+  ]);
+  const pedido = p.data as Pedido | null;
+  if (!pedido) return avisar("No se encontró el pedido", "error");
+  let barrio: string | null = null;
+  if (pedido.zona_id) {
+    const z = await supabase.from("zonas_domicilio").select("nombre").eq("id", pedido.zona_id).maybeSingle();
+    barrio = (z.data as { nombre: string } | null)?.nombre ?? null;
+  }
+  const { error } = await supabase.rpc("registrar_factura", { p_pedido_id: pedidoId });
+  if (error) return avisar(mensajeError(error), "error");
+  await imprimirHTML(
+    htmlFactura(pedido, ((i.data as PedidoItem[]) ?? []).filter((x) => x.estado !== "anulado"), {
+      barrio,
+      negocio: config.nombre_negocio,
+      telefono: config.telefono,
+      direccionLocal: config.direccion,
+    }),
+  );
+}
+
+// Vista previa de la prefactura del pedido. Se revisa, se corrige y se imprime
 // las veces que haga falta sin cerrar ni cobrar el pedido.
 export function ModalFactura({
   supabase,
@@ -69,13 +95,13 @@ export function ModalFactura({
     }
     await imprimirHTML(htmlFactura(pedido, items, extra));
     setImprimiendo(false);
-    avisar("Factura enviada a la impresora");
+    avisar("Prefactura enviada a la impresora");
     cargar();
     alCambiar?.();
   }
 
   return (
-    <Modal abierto alCerrar={alCerrar} titulo={`Factura del pedido #${pedidoId}`} ancho="max-w-3xl">
+    <Modal abierto alCerrar={alCerrar} titulo={`Prefactura del pedido #${pedidoId}`} ancho="max-w-3xl">
       {!pedido ? (
         <Cargando />
       ) : editando ? (
@@ -95,7 +121,7 @@ export function ModalFactura({
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_240px]">
           <div className="rounded-2xl bg-marmol p-3">
             <iframe
-              title="Vista previa de la factura"
+              title="Vista previa de la prefactura"
               srcDoc={htmlFactura(pedido, items, { ...extra, borrador: true })}
               className="mx-auto h-[60vh] w-full max-w-[320px] rounded-lg bg-white shadow"
             />
@@ -114,7 +140,7 @@ export function ModalFactura({
               </p>
             </div>
             <Boton variante="oro" tamano="lg" className="w-full" cargando={imprimiendo} onClick={imprimir}>
-              {pedido.facturas_impresas ? "Imprimir de nuevo" : "Imprimir factura"}
+              {pedido.facturas_impresas ? "Imprimir de nuevo" : "Imprimir prefactura"}
             </Boton>
             <Boton variante="secundario" className="w-full" onClick={() => setEditando(true)} disabled={["cerrado", "anulado", "rechazado"].includes(pedido.estado)}>
               Corregir datos
@@ -183,7 +209,7 @@ function EditarFactura({
       }
     }
     setGuardando(false);
-    avisar("Factura corregida. Revisa la vista previa");
+    avisar("Prefactura corregida. Revisa la vista previa");
     alTerminar(true);
   }
 

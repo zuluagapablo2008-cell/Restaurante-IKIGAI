@@ -259,6 +259,33 @@ async function main() {
   const mx = mesas.find((m) => m.tipo !== "llevar")!;
   const mz = await caja.from("mesas").update({ zona: mx.zona }).eq("id", mx.id);
   if (mz.error) { fallos++; console.log("FALLA mesa desde caja", mz.error.message); }
+  // Domicilio de la app: se cobra antes de cocinar. El cobro lo manda a
+  // cocina con su comanda, la factura electrónica queda en cola y el pedido
+  // sigue en el tablero hasta que se entrega
+  await db.query("update public.configuracion set app_abierta = true");
+  const cli = crearCliente(motor);
+  await cli.auth.signUp({ email: "cliente.prueba@correo.com", password: "123456", options: { data: { nombre: "Cliente", apellido: "Prueba" } } });
+  const pa = await rpc(cli, "crear_pedido_app", {
+    p_items: [{ producto_id: prods[0].id, cantidad: 1 }],
+    p_tipo_entrega: "recoger",
+    p_nombre: "Cliente Prueba",
+    p_telefono: "3001112233",
+    p_metodo_pago: "transferencia",
+  });
+  const pedA = (await caja.from("pedidos").select("*").eq("id", pa).single()).data as any;
+  await rpc(laura, "cobrar_pedido", { p_pedido_id: pa, p_propina: 0, p_pagos: [{ metodo: "transferencia", monto: pedA.total }] }, false);
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: pa, p_propina: 0, p_pagos: [{ metodo: "transferencia", monto: pedA.total }] });
+  const pedA2 = (await caja.from("pedidos").select("*").eq("id", pa).single()).data as any;
+  const comA = (await caja.from("comandas").select("id").eq("pedido_id", pa)).data as any[];
+  const docA = (await caja.from("documentos_electronicos").select("tipo").eq("pedido_id", pa)).data as any[];
+  console.log("domicilio pagado antes:", pedA2.estado, pedA2.pagado, "comandas", comA.length, "documento", docA.map((d) => d.tipo).join(","));
+  if (pedA2.estado !== "abierto" || !pedA2.pagado || comA.length !== 1 || docA.length !== 1) { fallos++; console.log("FALLA domicilio pagado antes de cocinar"); }
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: pa, p_propina: 0, p_pagos: [{ metodo: "transferencia", monto: pedA.total }] }, false);
+  await rpc(caja, "actualizar_estado_pedido", { p_pedido_id: pa, p_estado: "listo" });
+  await rpc(laura, "entregar_pedido", { p_pedido_id: pa }, false);
+  await rpc(caja, "entregar_pedido", { p_pedido_id: pa });
+  const pedA3 = (await caja.from("pedidos").select("estado").eq("id", pa).single()).data as any;
+  if (pedA3.estado !== "cerrado") { fallos++; console.log("FALLA entregar", pedA3.estado); }
   // cierre
   const cierre = await rpc(caja, "cerrar_caja", { p_efectivo_contado: 100000, p_declarado: { efectivo: 100000 } });
   console.log("cierre esperado/dif:", cierre.efectivo_esperado, cierre.diferencia, JSON.stringify(cierre.resumen).slice(0, 300));

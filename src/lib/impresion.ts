@@ -111,8 +111,18 @@ export interface DatosImpresion {
   usuario?: string;
   cliente?: { nombre: string; documento?: string | null } | null;
   nombreMetodo?: (m: MetodoPago) => string;
-  // Datos de la factura electrónica: resolución, CUFE y el QR ya dibujado en SVG
-  factura?: { resolucion?: string | null; cufe?: string | null; qrSvg?: string | null } | null;
+  // Datos de la factura electrónica: número, resolución, CUFE y el QR ya dibujado en SVG
+  factura?: {
+    resolucion?: string | null;
+    prefijo?: string | null;
+    numero?: number | null;
+    estado?: string | null;
+    cufe?: string | null;
+    qrSvg?: string | null;
+  } | null;
+  // prefactura: lo que se le entrega al cliente al pagar. factura: la
+  // representación gráfica de la factura electrónica con CUFE y QR
+  documento?: "prefactura" | "factura";
 }
 
 export function htmlPrecuenta(p: Pedido, items: PedidoItem[], mesa: string, propinaSugerida: number, d: DatosImpresion = {}) {
@@ -166,11 +176,33 @@ export function htmlRecibo(
   const efectivo = pagos.filter((x) => x.metodo === "efectivo").reduce((a, x) => a + x.monto, 0);
   const cambio = recibido && recibido > efectivo ? recibido - efectivo : 0;
   const nombre = (m: MetodoPago) => d.nombreMetodo?.(m) ?? NOMBRE_METODO[m] ?? m;
+  const pre = d.documento === "prefactura";
+  // Con Siigo el número real de la factura es el que pone Siigo
+  const numeroFe = p.factura_numero
+    ? d.factura?.numero
+      ? `${d.factura.prefijo ?? ""}${d.factura.numero}`
+      : `${p.factura_prefijo ?? ""}${p.factura_numero}`
+    : "";
+  const titulo = pre ? `PREFACTURA<br>Orden ${p.id}` : numeroFe ? `FACTURA ELECTRÓNICA DE VENTA<br>No. ${esc(numeroFe)}` : "COMPROBANTE DE PAGO";
+  const pie = pre
+    ? numeroFe
+      ? `<div class="c" style="font-size:10px">Este documento no es la factura electrónica. ${
+          d.factura?.cufe ? `La factura electrónica No. ${esc(numeroFe)} ya fue aceptada por la DIAN` : `La factura electrónica No. ${esc(numeroFe)} está en validación con la DIAN`
+        }. La emite Siigo y le llega al correo si lo dio. Si la necesita impresa, pídala en caja.</div>`
+      : `<div class="c" style="font-size:10px">Este documento no es factura electrónica.</div>`
+    : !p.factura_numero
+      ? `<div class="c" style="font-size:10px">Este comprobante no es factura electrónica.</div>`
+      : d.factura?.cufe
+        ? `<div class="linea"></div>
+    ${d.factura.qrSvg ? `<div class="c qr">${d.factura.qrSvg}</div>` : ""}
+    <div class="c" style="font-size:9px;word-break:break-all">CUFE ${esc(d.factura.cufe)}</div>
+    <div class="c" style="font-size:10px">Representación gráfica de la factura electrónica de venta</div>`
+        : `<div class="c" style="font-size:10px">Factura electrónica en validación con la DIAN. Se puede reimprimir con el CUFE y el QR desde Documentos DIAN.</div>`;
   return documento(`
     ${cabecera(d.enc)}
     <div class="linea"></div>
-    <div class="c b">${p.factura_numero ? `FACTURA ELECTRÓNICA DE VENTA<br>No. ${esc(p.factura_prefijo ?? "")}${p.factura_numero}` : "COMPROBANTE DE PAGO"}</div>
-    ${p.factura_numero && d.factura?.resolucion ? `<div class="c" style="font-size:10px">Resolución DIAN ${esc(d.factura.resolucion)}</div>` : ""}
+    <div class="c b">${titulo}</div>
+    ${!pre && p.factura_numero && d.factura?.resolucion ? `<div class="c" style="font-size:10px">Resolución DIAN ${esc(d.factura.resolucion)}</div>` : ""}
     <table>
       <tr><td>Fecha</td><td class="n">${fechaHora(new Date())}</td></tr>
       <tr><td>Orden</td><td class="n">${p.id}</td></tr>
@@ -197,20 +229,12 @@ export function htmlRecibo(
     <div class="linea"></div>
     <div class="c">${esc(d.enc?.texto_pie || "¡Gracias por su compra!")}</div>
     ${d.usuario ? `<div class="c" style="font-size:10px">Cajero: ${esc(d.usuario)}</div>` : ""}
-    ${
-      !p.factura_numero
-        ? `<div class="c" style="font-size:10px">Este comprobante no es factura electrónica.</div>`
-        : d.factura?.cufe
-          ? `<div class="linea"></div>
-    ${d.factura.qrSvg ? `<div class="c qr">${d.factura.qrSvg}</div>` : ""}
-    <div class="c" style="font-size:9px;word-break:break-all">CUFE ${esc(d.factura.cufe)}</div>
-    <div class="c" style="font-size:10px">Representación gráfica de la factura electrónica de venta</div>`
-          : `<div class="c" style="font-size:10px">Factura electrónica en validación con la DIAN. Se puede reimprimir con el CUFE y el QR desde Documentos DIAN.</div>`
-    }
+    ${pie}
   `);
 }
 
-// Factura que sale con el domicilio o con el pedido para recoger
+// Prefactura que sale con el domicilio o con el pedido para recoger, junto
+// con la comanda. La factura electrónica la hace Siigo al cobrar
 export function htmlFactura(
   p: Pedido,
   items: PedidoItem[],
@@ -227,7 +251,7 @@ export function htmlFactura(
     ${extra.direccionLocal ? `<div class="c" style="font-size:10px">${esc(extra.direccionLocal)}</div>` : ""}
     ${extra.telefono ? `<div class="c" style="font-size:10px">Tel. ${esc(extra.telefono)}</div>` : ""}
     <div class="linea"></div>
-    <div class="c b">FACTURA · PEDIDO ${p.id}</div>
+    <div class="c b">PREFACTURA · PEDIDO ${p.id}</div>
     <div class="c">${p.tipo_entrega === "domicilio" ? "DOMICILIO" : "RECOGE EN EL LOCAL"}</div>
     <div class="c">${fechaHora(new Date())}</div>
     <div class="linea"></div>
@@ -259,7 +283,9 @@ export function htmlFactura(
     ${p.notas ? `<div class="linea"></div><div class="b">Nota: ${esc(p.notas)}</div>` : ""}
     <div class="linea"></div>
     <div class="c">¡Gracias por pedir en Ikigai!</div>
-    <div class="c" style="font-size:10px">Precios con impuesto al consumo incluido. Este documento no es factura electrónica.</div>
+    <div class="c" style="font-size:10px">Precios con impuesto al consumo incluido. Este documento no es la factura electrónica. ${
+      p.pagado ? "La factura electrónica ya se hizo al pagar" : "La factura electrónica se hace al pagar"
+    } y le llega al correo si lo dio.</div>
   `);
 }
 

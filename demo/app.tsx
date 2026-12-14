@@ -354,13 +354,15 @@ function prepararNavegador(motor: Motor) {
           tomar: async (n) => (await motor.db.query<{ id: number }>("select public._tomar_pendientes_dian($1) as id", [n])).rows.map((r) => Number(r.id)),
           datos: async (id) => (await motor.db.query<{ d: FuenteDian }>("select public._documento_dian($1) as d", [id])).rows[0].d,
           registrar: async (id, r) => {
-            await motor.db.query("select public._registrar_envio_dian($1, $2, $3, $4, $5, $6)", [
+            await motor.db.query("select public._registrar_envio_dian($1, $2, $3, $4, $5, $6, $7, $8)", [
               id,
               r.estado,
               r.cufe,
               r.qr,
               r.mensaje,
               JSON.stringify(r.respuesta ?? null),
+              r.prefijo ?? null,
+              r.numero ?? null,
             ]);
           },
         },

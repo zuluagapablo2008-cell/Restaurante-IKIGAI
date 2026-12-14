@@ -4,8 +4,11 @@
 // servidor, porque la llave del proveedor vive en variables de entorno.
 //
 // Enfoque: Ikigai no firma XML ni habla directo con la DIAN. Lo hace un
-// proveedor tecnológico autorizado, que recibe este documento normalizado,
-// genera el XML UBL 2.1, lo firma, lo valida con la DIAN y devuelve el CUFE.
+// proveedor tecnológico autorizado, Siigo, que recibe la venta, genera el
+// XML UBL 2.1, lo firma, lo valida con la DIAN y devuelve el CUFE. El
+// conector de Siigo está en siigo.ts. El adaptador http queda para otro proveedor.
+
+import { enviarASiigo, type CredencialesSiigo } from "./siigo";
 
 type Fila = Record<string, unknown>;
 
@@ -25,15 +28,24 @@ export const NOMBRE_DOCUMENTO: Record<TipoDocumento, string> = {
 };
 
 export interface FuenteDian {
-  documento: { id: number; tipo: TipoDocumento; prefijo: string | null; numero: number | null; ambiente: string | null; created_at: string };
+  documento: {
+    id: number;
+    tipo: TipoDocumento;
+    prefijo: string | null;
+    numero: number | null;
+    ambiente: string | null;
+    created_at: string;
+    intentos?: number;
+    respuesta?: unknown;
+  };
   pedido: Fila & { id: number; subtotal: number; descuento: number; propina: number; costo_domicilio: number; total: number; created_at: string };
   items: { id: number; codigo: string | null; producto_id: number | null; nombre: string; variante: string | null; cantidad: number; precio_unitario: number }[];
-  pagos: { metodo: string; monto: number; codigo_dian: string }[];
+  pagos: { metodo: string; monto: number; codigo_dian: string; siigo_id?: number | null }[];
   adquirente: Fila | null;
   resolucion: Fila | null;
-  impuesto: { nombre: string; tipo: string; codigo_dian: string; porcentaje: number } | null;
+  impuesto: { nombre: string; tipo: string; codigo_dian: string; porcentaje: number; siigo_id?: number | null } | null;
   devolucion: (Fila & { id: number; valor: number; motivo: string; items: { item_id: number; cantidad: number }[] }) | null;
-  referencia: { prefijo: string | null; numero: number | null; cufe: string | null; fecha: string } | null;
+  referencia: { prefijo: string | null; numero: number | null; cufe: string | null; fecha: string; siigo_id?: string | null } | null;
   emisor: Fila | null;
   configuracion: Fila | null;
 }
@@ -299,24 +311,29 @@ export function urlQR(cufe: string, ambiente: "1" | "2") {
 }
 
 export interface ConfigEnvio {
-  proveedor: "simulado" | "http";
+  proveedor: "simulado" | "http" | "siigo";
   url?: string;
   token?: string;
   clave_tecnica?: string;
+  siigo?: CredencialesSiigo;
 }
 
 export interface ResultadoEnvio {
-  estado: "aceptado" | "rechazado" | "error";
+  // enviado: el proveedor lo recibió y falta la respuesta de la DIAN
+  estado: "aceptado" | "rechazado" | "error" | "enviado";
   cufe: string | null;
   qr: string | null;
   mensaje: string;
   respuesta: unknown;
+  // Número que puso el proveedor, cuando él maneja la numeración
+  prefijo?: string | null;
+  numero?: number | null;
 }
 
 export async function enviarDocumento(d: DocumentoNormalizado, c: ConfigEnvio): Promise<ResultadoEnvio> {
   const faltan = validar(d);
 
-  if (c.proveedor !== "http") {
+  if (c.proveedor === "simulado") {
     const cufe = await calcularCufe(d, c.clave_tecnica || "IKIGAI-SIMULADO");
     return {
       estado: "aceptado",
@@ -377,19 +394,22 @@ export interface ResumenEnvio {
   procesados: number;
   aceptados: number;
   rechazados: number;
+  esperando: number;
   errores: number;
   detalle: { id: number; estado: string; mensaje: string }[];
 }
 
 export async function procesarPendientes(acceso: AccesoDian, entorno: Omit<ConfigEnvio, "proveedor">, limite = 20): Promise<ResumenEnvio> {
   const ids = await acceso.tomar(limite);
-  const resumen: ResumenEnvio = { procesados: 0, aceptados: 0, rechazados: 0, errores: 0, detalle: [] };
+  const resumen: ResumenEnvio = { procesados: 0, aceptados: 0, rechazados: 0, esperando: 0, errores: 0, detalle: [] };
   for (const id of ids) {
     let r: ResultadoEnvio;
     try {
       const fuente = await acceso.datos(id);
-      const proveedor = fuente.configuracion?.proveedor === "http" ? "http" : "simulado";
-      r = await enviarDocumento(armarDocumento(fuente), { ...entorno, proveedor });
+      const prov = fuente.configuracion?.proveedor;
+      const proveedor = prov === "http" || prov === "siigo" ? prov : "simulado";
+      const documento = armarDocumento(fuente);
+      r = proveedor === "siigo" ? await enviarASiigo(fuente, documento, entorno.siigo ?? {}) : await enviarDocumento(documento, { ...entorno, proveedor });
     } catch (e) {
       r = { estado: "error", cufe: null, qr: null, mensaje: (e as Error).message, respuesta: null };
     }
@@ -397,6 +417,7 @@ export async function procesarPendientes(acceso: AccesoDian, entorno: Omit<Confi
     resumen.procesados++;
     if (r.estado === "aceptado") resumen.aceptados++;
     else if (r.estado === "rechazado") resumen.rechazados++;
+    else if (r.estado === "enviado") resumen.esperando++;
     else resumen.errores++;
     resumen.detalle.push({ id, estado: r.estado, mensaje: r.mensaje });
   }

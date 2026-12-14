@@ -82,7 +82,14 @@ export default function PaginaDian() {
         enc: encabezadoDe(parametros),
         cliente: t && t.documento !== "222222222222" ? { nombre: t.nombre, documento: t.documento } : null,
         nombreMetodo: (x) => formasPago.find((f) => f.codigo === x)?.nombre ?? x,
-        factura: { resolucion: (res.data as { numero: string } | null)?.numero ?? null, cufe: fe?.cufe ?? null, qrSvg: fe?.qrSvg ?? null },
+        documento: "factura",
+        factura: {
+          resolucion: (res.data as { numero: string } | null)?.numero ?? null,
+          prefijo: fe?.prefijo,
+          numero: fe?.numero,
+          cufe: fe?.cufe ?? null,
+          qrSvg: fe?.qrSvg ?? null,
+        },
       }),
     );
   }

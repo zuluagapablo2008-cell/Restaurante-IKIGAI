@@ -48,12 +48,20 @@ con la opción "Agregar a la pantalla de inicio".
 - Carta en caja con la misma vista del cliente: cada plato se marca agotado con un toque
   y la app y las mesas lo ven al instante. Desde ahí también se cambian precios, fotos,
   platos nuevos y promociones, todo en la auditoría
-- Domicilios de la app con alerta sonora, aceptar, rechazar, listo, salió y cobrar.
-  Al aceptar sale la comanda para cocina
-- Al marcar listo se abre la factura en vista previa. Se puede corregir nombre,
-  dirección, forma de pago y notas, y volver a imprimir, sin cerrar el pedido.
-  El valor del domicilio lo cambia caja con motivo.
+- Cada pedido tiene tres documentos: comanda para cocina, prefactura para el cliente
+  y factura electrónica, que hace Siigo
+- Domicilios de la app con alerta sonora. Se cobran primero: "Cobrar y enviar a
+  cocina" registra el pago, manda el pedido a cocina y salen juntas la comanda y la
+  prefactura. La factura electrónica se hace en ese mismo cobro. Si el cliente paga
+  al recibir, "Enviar a cocina, paga al recibir" saca la comanda y la prefactura, y la
+  factura electrónica sale al cobrar en la entrega
+- Un domicilio pagado sigue en el tablero con la marca Pagado hasta que se toca Entregado
+- La prefactura se puede ver, corregir y volver a imprimir: nombre, dirección, forma de
+  pago y notas. El valor del domicilio lo cambia caja con motivo.
   Cada corrección e impresión queda en la auditoría
+- En mesa la comanda sale al enviar a cocina. Al pagar sale la prefactura y se hace la
+  factura electrónica. En la pantalla del cobro se puede imprimir también la factura
+  electrónica con su CUFE y su QR
 - Cobro con propina sugerida del 10%, pagos divididos y cálculo de cambio
 - Apertura y cierre de caja con conteo por billetes, propinas por mesero y diferencia.
   Fuera del cierre ciego muestra el cuadre de efectivo: ventas más ingresos menos
@@ -252,21 +260,44 @@ Toda venta sale como factura electrónica de venta, a nombre del cliente o de
 consumidor final. No se usa el documento equivalente POS electrónico y la base no
 deja activar una resolución de POS. El proveedor previsto es Siigo.
 
-El sistema no firma XML ni habla directo con la DIAN. Lo hace un proveedor
-tecnológico autorizado. Al cobrar, la venta toma el número de la resolución y, si
-la facturación electrónica está activa en Parámetros, queda en cola. El servidor
-la envía por `/api/dian/enviar` con los productos, la base, el impuesto, la
-propina aparte, los pagos con su código DIAN y el comprador. El proveedor
-devuelve el CUFE y el QR. La caja espera unos segundos la respuesta y el
-comprobante sale con el CUFE y el QR. Si no llega, la venta queda en cola y se
-reimprime desde Documentos DIAN.
+El sistema no firma XML ni habla directo con la DIAN. Lo hace Siigo, el proveedor
+tecnológico. Al cobrar, si la facturación electrónica está activa en Parámetros, la
+venta queda en cola. El servidor la manda a la API de Siigo por `/api/dian/enviar`
+y Siigo la envía a la DIAN de una vez y devuelve el número, el CUFE y el estado.
+La caja espera unos segundos. Si Siigo no ha recibido la respuesta de la DIAN, el
+documento queda Enviado y se vuelve a consultar solo a los 10 minutos.
+
+El conector está en `src/lib/siigo.ts`:
+
+- Inicia sesión en `https://api.siigo.com/auth` con el usuario y la llave de API y
+  manda el Partner-Id en cada llamada
+- Crea la factura en `/v1/invoices` con `stamp.send` para que vaya a la DIAN y
+  `mail.send` para que llegue al correo del cliente
+- Cada plato va con su nombre sobre un solo producto creado en Siigo con el impuesto
+  al consumo, así no hay que crear la carta en Siigo
+- Si el cliente dio su NIT o cédula y no existe en Siigo, lo crea antes
+- La propina queda por fuera de la factura y los pagos se ajustan. Si el contador
+  dice otra cosa, se pone un producto de propina en Parámetros
+- Siigo pone su consecutivo y el documento queda con ese número
+- Nunca crea una factura dos veces: guarda el id de Siigo y, si se perdió la
+  respuesta, la busca por una marca en las observaciones
+- Las devoluciones aprobadas salen como nota crédito en `/v1/credit-notes` contra la
+  factura de Siigo
+
+Para activarlo:
+
+1. En Siigo Nube, Alianzas, Mi credencial API, sacar el usuario y la llave de API
+2. Ponerlos en el servidor como `SIIGO_USUARIO` y `SIIGO_ACCESS_KEY`, con
+   `SIIGO_PARTNER_ID`. Nunca en el código ni en la base
+3. En Parámetros, Facturación electrónica: proveedor Siigo y los ID del tipo de
+   factura, de la nota crédito y del vendedor, y el código del producto de venta
+4. En Tablas: el ID de Siigo de cada forma de pago y del impuesto al consumo
+5. Probar en el ambiente de pruebas con `npm run probar:siigo` y luego con una venta real
 
 - Sin proveedor funciona en modo simulado: calcula un CUFE de prueba con la
   fórmula oficial, dice qué datos faltan y no envía nada
-- Para el proveedor real se ponen `DIAN_PROVEEDOR_URL`, `DIAN_PROVEEDOR_TOKEN` y
-  `DIAN_CLAVE_TECNICA` en el servidor y se elige "Proveedor con API" en Parámetros.
-  Si los campos del proveedor son otros, solo se ajusta `enviarDocumento` en
-  `src/lib/dian.ts`
+- Queda el adaptador genérico por si algún día se cambia de proveedor:
+  `DIAN_PROVEEDOR_URL`, `DIAN_PROVEEDOR_TOKEN` y "Otro proveedor con API" en Parámetros
 - Con `CRON_SECRET` un cron puede llamar la misma ruta para reenviar pendientes
 
 ## Impresora térmica de comandas
@@ -300,8 +331,9 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
 - Si Rappi y DiDi deben registrarse con el precio de la carta o con el precio de cada plataforma
 - Cómo elige el cliente los rollos y bebidas de los combos. Hoy se escribe en la nota
 - Seguridad de la app del dueño: verificación en dos pasos y alertas al celular
-- Facturación electrónica: NIT, razón social, responsabilidad fiscal, resolución real
-  y proveedor tecnológico. La conexión ya está lista
+- Facturación electrónica: NIT, razón social, responsabilidad fiscal, resolución real,
+  credenciales de API de Siigo y los ID de Siigo. El conector ya está listo
+- Si la propina va por fuera de la factura electrónica o como producto sin impuesto
 - Las demás preguntas están en la hoja Preguntas al dueño de `docs/mapa-del-sistema.xlsx`
 
 ## Demostración sin servidor

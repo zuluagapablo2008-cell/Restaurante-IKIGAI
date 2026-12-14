@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { procesarPendientes, type AccesoDian, type FuenteDian } from "@/lib/dian";
 import { supabaseServicio } from "@/lib/google-maps";
 
-// Envía a la DIAN, por medio del proveedor tecnológico, los documentos que
+// Envía a la DIAN, por medio de Siigo como proveedor tecnológico, los documentos que
 // quedaron en cola al cobrar o al aprobar una devolución. La llama la caja
 // después de cobrar y, si se configura, un cron con CRON_SECRET
 const ROLES = ["cajero", "admin", "dueno"];
@@ -47,6 +47,8 @@ async function procesar(req: Request) {
         p_qr: r.qr,
         p_mensaje: r.mensaje.slice(0, 1000),
         p_respuesta: (r.respuesta ?? null) as object | null,
+        p_prefijo: r.prefijo ?? null,
+        p_numero: r.numero ?? null,
       });
       if (e) throw new Error(e.message);
     },
@@ -55,7 +57,17 @@ async function procesar(req: Request) {
   try {
     const resumen = await procesarPendientes(
       acceso,
-      { url: process.env.DIAN_PROVEEDOR_URL, token: process.env.DIAN_PROVEEDOR_TOKEN, clave_tecnica: process.env.DIAN_CLAVE_TECNICA },
+      {
+        url: process.env.DIAN_PROVEEDOR_URL,
+        token: process.env.DIAN_PROVEEDOR_TOKEN,
+        clave_tecnica: process.env.DIAN_CLAVE_TECNICA,
+        siigo: {
+          usuario: process.env.SIIGO_USUARIO,
+          llave: process.env.SIIGO_ACCESS_KEY,
+          partner: process.env.SIIGO_PARTNER_ID,
+          url: process.env.SIIGO_API_URL,
+        },
+      },
       limite,
     );
     return NextResponse.json(resumen);

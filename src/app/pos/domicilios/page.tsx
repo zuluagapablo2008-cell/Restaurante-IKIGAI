@@ -6,7 +6,7 @@ import { usePersonal } from "@/components/acceso-personal";
 import { avisar } from "@/components/avisos";
 import { ChatPedido } from "@/components/chat";
 import { ModalCobrar } from "@/components/pos/cobrar";
-import { ModalFactura } from "@/components/pos/factura";
+import { imprimirPrefacturaDomicilio, ModalFactura } from "@/components/pos/factura";
 import { useDatosPOS } from "@/components/pos/datos-pos";
 import { AreaTexto, Boton, Cargando, Insignia, Interruptor, Modal, Vacio } from "@/components/ui";
 import { cop, duracion, hora, minutosDesde, NOMBRE_METODO } from "@/lib/formato";
@@ -133,9 +133,12 @@ export default function PaginaDomicilios() {
                             {hora(p.created_at)} · hace {duracion(minutosDesde(p.created_at, ahora))}
                           </p>
                         </div>
-                        <Insignia color={p.tipo_entrega === "domicilio" ? "oro" : "gris"}>
-                          {p.tipo_entrega === "domicilio" ? "Domicilio" : "Recoge"}
-                        </Insignia>
+                        <div className="flex flex-col items-end gap-1">
+                          <Insignia color={p.tipo_entrega === "domicilio" ? "oro" : "gris"}>
+                            {p.tipo_entrega === "domicilio" ? "Domicilio" : "Recoge"}
+                          </Insignia>
+                          {p.pagado && <Insignia color="ok">Pagado</Insignia>}
+                        </div>
                       </div>
                       <div className="mt-2 text-sm">
                         <a href={`tel:${p.cliente_telefono}`} className="font-semibold text-oro-oscuro">
@@ -190,13 +193,21 @@ export default function PaginaDomicilios() {
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         {p.estado === "pendiente" && (
                           <>
+                            <Boton variante="ok" className="col-span-2" onClick={() => setCobrar(p)}>
+                              Cobrar y enviar a cocina
+                            </Boton>
                             <Boton
-                              variante="ok"
+                              variante="secundario"
                               className="col-span-2"
                               cargando={ocupado === p.id}
-                              onClick={() => accion(p, "aceptar_pedido_app", { p_pedido_id: p.id }, "Pedido aceptado, se envió a cocina")}
+                              onClick={async () => {
+                                if (await accion(p, "aceptar_pedido_app", { p_pedido_id: p.id }, "Enviado a cocina. Salen la comanda y la prefactura")) {
+                                  await imprimirPrefacturaDomicilio(supabase, p.id, config);
+                                  recargar();
+                                }
+                              }}
                             >
-                              Aceptar y enviar a cocina
+                              Enviar a cocina, paga al recibir
                             </Boton>
                             {puedeCobrar && (
                               <Boton variante="secundario" onClick={() => setRechazar(p)}>
@@ -210,7 +221,7 @@ export default function PaginaDomicilios() {
                             variante="primario"
                             cargando={ocupado === p.id}
                             onClick={async () => {
-                              if (await accion(p, "actualizar_estado_pedido", { p_pedido_id: p.id, p_estado: "listo" }, "Listo. Revisa la factura")) setFactura(p.id);
+                              await accion(p, "actualizar_estado_pedido", { p_pedido_id: p.id, p_estado: "listo" }, "Pedido listo");
                             }}
                           >
                             Marcar listo
@@ -218,7 +229,7 @@ export default function PaginaDomicilios() {
                         )}
                         {["listo", "en_camino"].includes(p.estado) && (
                           <Boton variante="secundario" onClick={() => setFactura(p.id)}>
-                            Factura{p.facturas_impresas ? " ✓" : ""}
+                            Prefactura{p.facturas_impresas ? " ✓" : ""}
                           </Boton>
                         )}
                         {p.estado === "listo" && p.tipo_entrega === "domicilio" && (
@@ -232,9 +243,18 @@ export default function PaginaDomicilios() {
                             Salió
                           </Boton>
                         )}
-                        {puedeCobrar && ["listo", "en_camino"].includes(p.estado) && (
+                        {puedeCobrar && !p.pagado && ["listo", "en_camino"].includes(p.estado) && (
                           <Boton variante="ok" onClick={() => setCobrar(p)}>
                             Entregado y cobrar
+                          </Boton>
+                        )}
+                        {puedeCobrar && p.pagado && ["listo", "en_camino"].includes(p.estado) && (
+                          <Boton
+                            variante="ok"
+                            cargando={ocupado === p.id}
+                            onClick={() => accion(p, "entregar_pedido", { p_pedido_id: p.id }, "Pedido entregado")}
+                          >
+                            Entregado
                           </Boton>
                         )}
                         <Boton variante="secundario" onClick={() => setChat(p)}>
@@ -296,6 +316,16 @@ export default function PaginaDomicilios() {
           destino={`App · ${cobrar.cliente_nombre ?? ""}`}
           propinaSugerida={config.propina_sugerida}
           supabase={supabase}
+          imprimir="ninguno"
+          alPagar={() => {
+            // Cobrado antes de cocinar: el cobro lo manda a cocina, la estación
+            // imprime la comanda y aquí sale la prefactura
+            if (cobrar.estado === "pendiente") {
+              avisar("Pagado y enviado a cocina. Salen la comanda y la prefactura");
+              void imprimirPrefacturaDomicilio(supabase, cobrar.id, config);
+            }
+            recargar();
+          }}
           alCobrar={() => {
             setCobrar(null);
             recargar();

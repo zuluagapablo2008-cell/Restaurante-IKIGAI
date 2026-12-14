@@ -142,6 +142,7 @@ export const TABLAS: DefTabla[] = [
       { clave: "codigo", etiqueta: "Código interno", tipo: "texto", soloLectura: true, enLista: true },
       { clave: "nombre", etiqueta: "Nombre en caja y facturas", tipo: "texto", requerido: true, enLista: true },
       { clave: "codigo_dian", etiqueta: "Código DIAN", tipo: "seleccion", enLista: true, opciones: [["10", "10 Efectivo"], ["47", "47 Transferencia"], ["48", "48 Tarjeta crédito"], ["49", "49 Tarjeta débito"], ["71", "71 Bonos"], ["ZZZ", "ZZZ Otro"]] },
+      { clave: "siigo_id", etiqueta: "ID en Siigo", tipo: "numero", ayuda: "El ID de esta forma de pago en Siigo, para la factura electrónica" },
       { clave: "pide_referencia", etiqueta: "Pide número de aprobación o código", tipo: "booleano", enLista: true },
       { clave: "orden", etiqueta: "Orden en pantalla", tipo: "numero" },
       { clave: "canales", etiqueta: "Solo en estos canales", tipo: "etiquetas", opciones: [["mesa", "Mesa"], ["llevar", "Para llevar"], ["app", "App"], ["rappi", "Rappi"], ["didi", "DiDi"]], ayuda: "Vacío es todos" },
@@ -363,6 +364,7 @@ export const TABLAS: DefTabla[] = [
       { clave: "tipo", etiqueta: "Tipo", tipo: "seleccion", opciones: [["INC", "Impuesto al consumo"], ["IVA", "IVA"], ["ICUI", "Ultraprocesados"], ["IBUA", "Bebidas azucaradas"], ["OTRO", "Otro"]], enLista: true },
       { clave: "codigo_dian", etiqueta: "Código DIAN", tipo: "texto", enLista: true },
       { clave: "porcentaje", etiqueta: "Tarifa", tipo: "porcentaje", enLista: true },
+      { clave: "siigo_id", etiqueta: "ID en Siigo", tipo: "numero", ayuda: "El ID de este impuesto en Siigo, para la factura electrónica" },
       activo,
     ],
     restaurante: {

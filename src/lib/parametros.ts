@@ -156,7 +156,7 @@ export const SECCIONES: SeccionParametros[] = [
   {
     clave: "facturacion_electronica",
     titulo: "Facturación electrónica",
-    texto: "Toda venta sale como factura electrónica de venta, con los datos del cliente o a consumidor final. Se envía a la DIAN por medio del proveedor tecnológico",
+    texto: "Toda venta sale como factura electrónica de venta, con los datos del cliente o a consumidor final. Se envía a la DIAN por medio de Siigo, el proveedor tecnológico. El usuario y la llave de API de Siigo van en el servidor, no aquí",
     icono: "🏛️",
     campos: [
       { clave: "activa", etiqueta: "Enviar documentos a la DIAN", tipo: "booleano", ayuda: "Actívalo solo cuando el proveedor esté configurado y probado" },
@@ -166,16 +166,49 @@ export const SECCIONES: SeccionParametros[] = [
         tipo: "seleccion",
         opciones: [
           ["simulado", "Simulado para pruebas"],
-          ["http", "Proveedor con API, configurado en el servidor"],
+          ["siigo", "Siigo"],
+          ["http", "Otro proveedor con API"],
         ],
       },
       { clave: "ambiente", etiqueta: "Ambiente", tipo: "seleccion", opciones: [["pruebas", "Habilitación y pruebas"], ["produccion", "Producción"]] },
       { clave: "correo_copia", etiqueta: "Correo que recibe copia de cada documento", tipo: "texto" },
+      {
+        clave: "siigo_documento_id",
+        etiqueta: "Siigo: ID del tipo de documento de factura",
+        tipo: "numero",
+        ayuda: "El tipo FV de factura electrónica creado en Siigo con la resolución de la DIAN",
+      },
+      { clave: "siigo_nota_credito_id", etiqueta: "Siigo: ID del tipo de documento de nota crédito", tipo: "numero" },
+      { clave: "siigo_vendedor_id", etiqueta: "Siigo: ID del vendedor", tipo: "numero", ayuda: "El usuario de Siigo que figura como vendedor" },
+      { clave: "siigo_centro_costo_id", etiqueta: "Siigo: ID del centro de costo", tipo: "numero", ayuda: "Solo si el tipo de factura lo exige" },
+      {
+        clave: "siigo_codigo_producto",
+        etiqueta: "Siigo: código del producto de venta",
+        tipo: "texto",
+        ayuda: "Un solo producto creado en Siigo, con el impuesto al consumo. Cada plato sale con su nombre en la factura",
+      },
+      {
+        clave: "siigo_codigo_propina",
+        etiqueta: "Siigo: código del producto de propina",
+        tipo: "texto",
+        ayuda: "Vacío deja la propina por fuera de la factura, que es lo usual. Confirmar con el contador",
+      },
+      {
+        clave: "siigo_numeracion",
+        etiqueta: "Siigo: quién pone el número de la factura",
+        tipo: "seleccion",
+        opciones: [
+          ["siigo", "Siigo, con su consecutivo"],
+          ["ikigai", "Este sistema, si el tipo de documento de Siigo es de numeración manual"],
+        ],
+      },
+      { clave: "siigo_enviar_correo", etiqueta: "Siigo manda la factura al correo del cliente", tipo: "booleano" },
     ],
     preguntas: [
       "¿Ya tienen la resolución de factura electrónica de la DIAN con su prefijo y rango?",
       "¿Ya registraron a Siigo como proveedor tecnológico en el portal de la DIAN?",
       "¿El plan de Siigo trae credenciales de API y cuántos documentos al mes incluye?",
+      "¿La propina va por fuera de la factura electrónica o como un producto sin impuesto?",
     ],
   },
   {
