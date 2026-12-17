@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Boton, Cargando, Logo, Modal, Rama } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { Bienvenida, CompletarPerfil } from "./bienvenida";
-import { BotonOtroPlato, FotoPlato, useIrALaCarta } from "./carta";
+import { BotonBebida, BotonOtroPlato, FotoPlato, useIrABebidas, useIrALaCarta } from "./carta";
 import { useCliente } from "./proveedor";
 
 export function MarcoCliente({ children }: { children: ReactNode }) {
@@ -15,6 +15,7 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [verCarrito, setVerCarrito] = useState(false);
   const irALaCarta = useIrALaCarta();
+  const irABebidas = useIrABebidas();
   const enCheckout = ruta.startsWith("/pedir");
   const enInicio = ruta === "/";
   const conPanel = ruta === "/" || ruta.startsWith("/carta");
@@ -92,8 +93,9 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
                     </div>
                   </li>
                 ))}
-                <li className="py-3">
+                <li className="space-y-2 py-3">
                   <BotonOtroPlato alTocar={irALaCarta} />
+                  <BotonBebida alTocar={irABebidas} />
                 </li>
               </ul>
             )}
@@ -150,11 +152,17 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
             </li>
           ))}
         </ul>
-        <div className="mt-2">
+        <div className="mt-2 space-y-2">
           <BotonOtroPlato
             alTocar={() => {
               setVerCarrito(false);
               irALaCarta();
+            }}
+          />
+          <BotonBebida
+            alTocar={() => {
+              setVerCarrito(false);
+              irABebidas();
             }}
           />
         </div>

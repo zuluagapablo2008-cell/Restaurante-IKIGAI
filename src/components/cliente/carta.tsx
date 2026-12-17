@@ -33,6 +33,30 @@ export function BotonOtroPlato({ alTocar }: { alTocar: () => void }) {
   );
 }
 
+// Lleva a la sección de bebidas de la carta
+export function useIrABebidas() {
+  const router = useRouter();
+  const irALaCarta = useIrALaCarta();
+  const { carta } = useCliente();
+  return () => {
+    const cat = carta.categorias.find((c) => /bebida/i.test(c.grupo ?? "")) ?? carta.categorias.find((c) => /bebida/i.test(c.nombre));
+    if (!cat) return irALaCarta();
+    router.push(`/carta/${slugGrupo(cat.grupo || cat.nombre)}`);
+  };
+}
+
+export function BotonBebida({ alTocar }: { alTocar: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={alTocar}
+      className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-oro/60 py-3 text-sm font-bold text-oro-oscuro transition hover:bg-oro/5"
+    >
+      <span className="text-lg leading-none">+</span> Agregar bebida
+    </button>
+  );
+}
+
 export interface GrupoCarta {
   slug: string;
   nombre: string;

@@ -13,7 +13,10 @@ export interface Punto {
   lat: number;
   lng: number;
   direccion: string;
+  // Google solo ubicó la zona, el barrio o la ciudad, no la dirección
   aproximada: boolean;
+  // Google no encontró la dirección exacta y devolvió una parecida
+  parcial: boolean;
 }
 
 // encontrado: el punto. no_encontrado: Google no conoce esa dirección.
@@ -22,8 +25,28 @@ export type ResultadoGeo = { tipo: "encontrado"; punto: Punto } | { tipo: "no_en
 
 interface RespuestaGeo {
   status: string;
-  results: { formatted_address: string; geometry: { location: { lat: number; lng: number }; location_type: string } }[];
+  results: {
+    formatted_address: string;
+    partial_match?: boolean;
+    types?: string[];
+    geometry: { location: { lat: number; lng: number }; location_type: string };
+  }[];
 }
+
+// Resultados que son una zona y no una dirección
+const ZONAS = new Set([
+  "locality",
+  "sublocality",
+  "sublocality_level_1",
+  "neighborhood",
+  "political",
+  "administrative_area_level_1",
+  "administrative_area_level_2",
+  "administrative_area_level_3",
+  "postal_code",
+  "country",
+  "colloquial_area",
+]);
 
 export async function geocodificar(llave: string, texto: string, cerca?: { lat: number; lng: number }): Promise<ResultadoGeo> {
   const p = new URLSearchParams({ address: texto, components: "country:CO", region: "co", language: "es", key: llave });
@@ -36,13 +59,22 @@ export async function geocodificar(llave: string, texto: string, cerca?: { lat: 
   if (geo.status === "ZERO_RESULTS") return { tipo: "no_encontrado" };
   if (geo.status !== "OK" || !geo.results.length) return { tipo: "sin_servicio" };
   const r = geo.results[0];
+  const tipos = r.types ?? [];
+  const soloZona = tipos.length > 0 && tipos.every((t) => ZONAS.has(t));
   return {
     tipo: "encontrado",
-    punto: { ...r.geometry.location, direccion: r.formatted_address, aproximada: r.geometry.location_type === "APPROXIMATE" },
+    punto: {
+      ...r.geometry.location,
+      direccion: r.formatted_address,
+      aproximada: r.geometry.location_type === "APPROXIMATE" || soloZona,
+      parcial: !!r.partial_match,
+    },
   };
 }
 
-// Metros de la ruta en carro. null si Google no respondió
+// Metros de la ruta más corta en carro. Google puede proponer varias rutas:
+// se pide que muestre las alternativas y se toma la de menos metros.
+// null si Google no respondió
 export async function medirRuta(llave: string, desde: { lat: number; lng: number }, hasta: { lat: number; lng: number }) {
   const ruta = (await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
     method: "POST",
@@ -51,9 +83,22 @@ export async function medirRuta(llave: string, desde: { lat: number; lng: number
       origin: { location: { latLng: { latitude: desde.lat, longitude: desde.lng } } },
       destination: { location: { latLng: { latitude: hasta.lat, longitude: hasta.lng } } },
       travelMode: "DRIVE",
+      computeAlternativeRoutes: true,
+      languageCode: "es",
+      units: "METRIC",
     }),
   })
     .then((r) => r.json())
     .catch(() => null)) as { routes?: { distanceMeters?: number }[] } | null;
-  return ruta?.routes?.[0]?.distanceMeters ?? null;
+  const metros = (ruta?.routes ?? []).map((r) => r.distanceMeters ?? 0).filter((m) => m > 0);
+  return metros.length ? Math.min(...metros) : null;
+}
+
+// Distancia en línea recta, en km
+export function kmEnLineaRecta(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const rad = (g: number) => (g * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(h));
 }

@@ -223,7 +223,7 @@ function Demo() {
         <Hoja alCerrar={() => setVerGuia(false)} titulo="Cómo probar la demostración">
           <ol className="space-y-3 text-sm">
             <li>
-              <b>1. Cliente.</b> Entra solo con tu nombre y apellido. Toca Domicilio, entra a una sección de la carta y agrega platos con un toque. Al pagar elige el barrio y escribe la dirección: el domicilio se cobra por distancia.
+              <b>1. Cliente.</b> Entra solo con tu nombre y apellido. Toca Domicilio, entra a una sección de la carta y agrega platos con un toque. En el pedido usa Agregar bebida. Al pagar escribe la dirección y el barrio: el domicilio se cobra por los km de la ruta. Una dirección sin número queda en duda y caja ve el aviso de revisarla.
             </li>
             <li>
               <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y sale la comanda en la Impresora. Luego toca Marcar listo: se abre la factura para revisarla, corregirla e imprimirla sin cerrar el pedido. En Carta marca un plato agotado y míralo en la app del cliente.
@@ -380,18 +380,50 @@ function prepararNavegador(motor: Motor) {
       if (direccion.length < 5) return responder({ error: "Escribe la dirección completa" }, 400);
       const existe = await motor.db.query("select 1 from public.perfiles where id::text = $1", [token]);
       if (!existe.rows.length) return responder({ error: "Inicia sesión" }, 401);
+      const guardar = async (km: number | null, costo: number, revisar: boolean, motivo: string | null) =>
+        (
+          await motor.db.query<{ id: string }>(
+            `insert into public.cotizaciones_domicilio (cliente_id, direccion, direccion_encontrada, distancia_km, costo, metodo, revisar, motivo)
+             values ($1, $2, $2, $3, $4, $5, $6, $7) returning id`,
+            [token, direccion, km, costo, km === null ? "sin_medir" : "distancia", revisar, motivo],
+          )
+        ).rows[0].id;
+      const tarifa = async (km: number) =>
+        (await motor.db.query<{ costo: number | null }>("select public.costo_domicilio_por_km($1) as costo", [km])).rows[0]?.costo ?? null;
+      // Sin número de casa la dirección queda en duda, como cuando Google no la encuentra
+      if (!/\d/.test(direccion)) {
+        const costo = (await tarifa(0)) ?? 0;
+        const id = await guardar(null, costo, true, "Google Maps no encontró la dirección");
+        return responder({
+          disponible: true,
+          id,
+          costo,
+          revisar: true,
+          simulado: true,
+          aviso: "No encontramos esa dirección en el mapa. Revísala. Si está bien, haz tu pedido y el restaurante la confirma contigo.",
+        });
+      }
       let h = 0;
       for (const c of direccion.toLowerCase().replace(/\s+/g, " ")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
       const km = Math.round((1.2 + (h % 80) / 10) * 10) / 10;
-      const r = await motor.db.query<{ costo: number | null }>("select public.costo_domicilio_por_km($1) as costo", [km]);
-      const costo = r.rows[0]?.costo;
-      if (costo == null) return responder({ fuera: true, error: `Esa dirección queda a ${km} km y no llegamos tan lejos` });
-      const ins = await motor.db.query<{ id: string }>(
-        `insert into public.cotizaciones_domicilio (cliente_id, zona_id, direccion, direccion_encontrada, distancia_km, costo)
-         values ($1, $2, $3, $3, $4, $5) returning id`,
-        [token, b.zona_id ?? null, direccion, km, costo],
-      );
-      return responder({ disponible: true, encontrada: true, id: ins.rows[0].id, km, costo, simulado: true });
+      const max = Number((await motor.db.query<{ m: number }>("select domicilio_km_max as m from public.configuracion where id = 1")).rows[0].m);
+      if (km > max) {
+        const costo = (await tarifa(max)) ?? 0;
+        const kmT = String(km).replace(".", ",");
+        const id = await guardar(km, costo, true, `La ruta da ${kmT} km y el domicilio llega hasta ${max} km`);
+        return responder({
+          disponible: true,
+          id,
+          km,
+          costo,
+          revisar: true,
+          simulado: true,
+          aviso: `Según el mapa estás a ${kmT} km y llegamos hasta ${max} km. Revisa la dirección. Si está bien, el restaurante te confirma si puede llevarlo.`,
+        });
+      }
+      const costo = (await tarifa(km)) ?? 0;
+      const id = await guardar(km, costo, false, null);
+      return responder({ disponible: true, encontrada: true, id, km, costo, simulado: true });
     }
 
     const quien = await motor.db.query<{ rol: string }>("select rol from public.perfiles where id::text = $1 and activo", [token]);

@@ -1,10 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Modal } from "@/components/ui";
-import { cop } from "@/lib/formato";
-import type { ZonaDomicilio } from "@/lib/tipos";
 
 export interface Cotizacion {
   estado: "inactivo" | "calculando" | "listo" | "error" | "no_disponible";
@@ -15,25 +12,29 @@ export interface Cotizacion {
   lng?: number;
   error?: string;
   simulado?: boolean;
-  porBarrio?: boolean;
+  // La dirección quedó en duda: el pedido entra con aviso para caja
+  revisar?: boolean;
+  aviso?: string;
 }
 
-// Pide al servidor la distancia y el valor del domicilio para la dirección.
-// Espera a que el cliente deje de escribir para no gastar consultas.
+// Pide al servidor los km de la ruta y el valor del domicilio para la
+// dirección. El barrio solo ayuda a ubicarla. Espera a que el cliente deje
+// de escribir para no gastar consultas.
 export function useCotizacion({
   session,
   activo,
   direccion,
-  zonaId,
+  barrio,
 }: {
   session: Session | null;
   activo: boolean;
   direccion: string;
-  zonaId: number | null;
+  barrio: string;
 }): Cotizacion {
   const [cot, setCot] = useState<Cotizacion>({ estado: "inactivo" });
   const texto = direccion.trim();
-  const listoParaCalcular = activo && !!session && !!zonaId && texto.length >= 5;
+  const zona = barrio.trim();
+  const listoParaCalcular = activo && !!session && texto.length >= 5;
 
   useEffect(() => {
     if (!listoParaCalcular) {
@@ -48,13 +49,23 @@ export function useCotizacion({
         const r = await fetch("/api/domicilio/cotizar", {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${session!.access_token}` },
-          body: JSON.stringify({ direccion: texto, zona_id: zonaId }),
+          body: JSON.stringify({ direccion: texto, barrio: zona }),
         });
         const d = await r.json();
         if (!vigente) return;
         if (d.disponible === false) return setCot({ estado: "no_disponible" });
         if (!r.ok || d.error || !d.id) return setCot({ estado: "error", error: d.error ?? "No pudimos calcular el domicilio", lat: d.lat, lng: d.lng });
-        setCot({ estado: "listo", id: d.id, km: d.km, costo: d.costo, lat: d.lat, lng: d.lng, simulado: d.simulado, porBarrio: d.por_barrio });
+        setCot({
+          estado: "listo",
+          id: d.id,
+          km: d.km ?? undefined,
+          costo: d.costo,
+          lat: d.lat,
+          lng: d.lng,
+          simulado: d.simulado,
+          revisar: !!d.revisar,
+          aviso: d.aviso,
+        });
       } catch {
         if (vigente) setCot({ estado: "error", error: "Sin conexión. Intenta de nuevo" });
       }
@@ -63,70 +74,9 @@ export function useCotizacion({
       vigente = false;
       clearTimeout(t);
     };
-  }, [listoParaCalcular, session, texto, zonaId]);
+  }, [listoParaCalcular, session, texto, zona]);
 
   return cot;
-}
-
-export function SelectorBarrio({
-  abierto,
-  alCerrar,
-  zonas,
-  alElegir,
-  mostrarCosto,
-}: {
-  abierto: boolean;
-  alCerrar: () => void;
-  zonas: ZonaDomicilio[];
-  alElegir: (z: ZonaDomicilio) => void;
-  mostrarCosto: boolean;
-}) {
-  const [buscar, setBuscar] = useState("");
-  const lista = useMemo(() => {
-    const b = buscar
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .trim();
-    if (!b) return zonas;
-    return zonas.filter((z) =>
-      z.nombre
-        .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
-        .toLowerCase()
-        .includes(b),
-    );
-  }, [buscar, zonas]);
-
-  return (
-    <Modal abierto={abierto} alCerrar={alCerrar} titulo="¿En qué barrio estás?">
-      <input
-        value={buscar}
-        onChange={(e) => setBuscar(e.target.value)}
-        placeholder="Busca tu barrio"
-        autoFocus
-        className="mb-3 w-full rounded-xl border border-arena px-3 py-2.5 text-base outline-none focus:border-oro"
-      />
-      <ul className="max-h-[55vh] divide-y divide-arena overflow-y-auto">
-        {lista.map((z) => (
-          <li key={z.id}>
-            <button
-              onClick={() => {
-                alElegir(z);
-                setBuscar("");
-                alCerrar();
-              }}
-              className="flex w-full items-center justify-between py-3 text-left hover:text-oro-oscuro"
-            >
-              <span className="font-semibold">{z.nombre}</span>
-              {mostrarCosto && <span className="text-sm text-humo">{cop(z.costo)}</span>}
-            </button>
-          </li>
-        ))}
-        {!lista.length && <li className="py-6 text-center text-sm text-humo">No encontramos ese barrio. Elige Otro barrio.</li>}
-      </ul>
-    </Modal>
-  );
 }
 
 // Mapa con el punto de la dirección. Solo usa la dirección y la ciudad

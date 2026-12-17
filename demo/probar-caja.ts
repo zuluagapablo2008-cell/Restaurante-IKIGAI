@@ -156,6 +156,13 @@ async function main() {
   const com = (await caja.from("comandas").select("*").eq("pedido_id", pp)).data as any[];
   console.log("comanda con tiempos:", com[0]?.detalle?.items?.map((i: any) => `${i.nombre}:${i.tiempo}`), "personas", com[0]?.detalle?.personas);
   let itemsP = (await caja.from("pedido_items").select("*").eq("pedido_id", pp).order("id")).data as any[];
+  // Las cortesías vienen apagadas. Caja no las puede prender, administración sí
+  const ord = (await admin.from("parametros").select("valores").eq("seccion", "ordenes").single()).data as any;
+  if (ord.valores.cortesias_activas !== false) { fallos++; console.log("FALLA cortesías deberían venir apagadas", ord.valores); }
+  await rpc(caja, "solicitar_cortesia", { p_item_id: itemsP[1].id, p_motivo: "Cumpleaños", p_cantidad: 1 }, false);
+  const cajaPrende = await caja.from("parametros").update({ valores: { ...ord.valores, cortesias_activas: true } }).eq("seccion", "ordenes");
+  if (!cajaPrende.error) { fallos++; console.log("FALLA caja prendió las cortesías"); } else console.log("  bloqueado ok: caja prende cortesías ->", cajaPrende.error.message);
+  await admin.from("parametros").update({ valores: { ...ord.valores, cortesias_activas: true } }).eq("seccion", "ordenes");
   const sc = await rpc(laura, "solicitar_cortesia", { p_item_id: itemsP[1].id, p_motivo: "Cumpleaños", p_cantidad: 1 });
   await rpc(laura, "resolver_solicitud", { p_id: sc, p_aprobar: true }, false);
   await rpc(caja, "resolver_solicitud", { p_id: sc, p_aprobar: true });
@@ -166,6 +173,7 @@ async function main() {
   itemsP = (await caja.from("pedido_items").select("*").eq("pedido_id", pp).order("id")).data as any[];
   const cortesias = itemsP.filter((i) => i.cortesia && i.precio_unitario === 0);
   if (cortesias.length !== 1 || cortesias[0].cantidad !== 1) { fallos++; console.log("FALLA cortesía", itemsP); } else console.log("cortesía ok:", cortesias[0].nombre);
+  await admin.from("parametros").update({ valores: { ...ord.valores, cortesias_activas: false } }).eq("seccion", "ordenes");
   const sub = await rpc(laura, "separar_cuenta", { p_pedido_id: pp, p_items: [{ id: itemsP[0].id, cantidad: 1 }] });
   console.log("cuenta separada:", sub, "principal sigue:", (await rpc(laura, "abrir_pedido", { p_mesa_id: mesaP })) === pp);
   await rpc(laura, "separar_cuenta", { p_pedido_id: pp, p_items: itemsP.filter((i) => i.pedido_id === pp && i.id !== itemsP[0].id).map((i) => ({ id: i.id })) }, false);
@@ -286,6 +294,29 @@ async function main() {
   await rpc(caja, "entregar_pedido", { p_pedido_id: pa });
   const pedA3 = (await caja.from("pedidos").select("estado").eq("id", pa).single()).data as any;
   if (pedA3.estado !== "cerrado") { fallos++; console.log("FALLA entregar", pedA3.estado); }
+  // Mensajes automáticos en el chat: recibido, aceptado y listo para recoger
+  const msA = (await cli.from("mensajes").select("texto, automatico, de_cliente").eq("pedido_id", pa).order("id")).data as any[];
+  console.log("mensajes automáticos:", msA.map((m) => m.texto.slice(0, 30)).join(" | "));
+  if (msA.length !== 3 || !msA.every((m) => m.automatico && !m.de_cliente) || !msA[0].texto.startsWith("Gracias por pedir en Ikigai")) { fallos++; console.log("FALLA mensajes automáticos", msA); }
+  // Domicilio: sin datáfono, barrio escrito y dirección en duda con aviso para caja
+  const yoCli = (await cli.auth.getUser()).data.user!;
+  const cotD = await db.query<{ id: string }>(
+    "insert into public.cotizaciones_domicilio (cliente_id, direccion, costo, metodo, revisar, motivo) values ($1, 'Calle falsa 123', public.costo_domicilio_por_km(0), 'sin_medir', true, 'Google Maps no encontró la dirección') returning id",
+    [yoCli.id],
+  );
+  const baseD = { p_items: [{ producto_id: prods[0].id, cantidad: 3 }], p_tipo_entrega: "domicilio", p_nombre: "Cliente Prueba", p_telefono: "3001112233", p_direccion: "Calle falsa 123", p_cotizacion_id: cotD.rows[0].id, p_barrio: "Zúñiga" };
+  await rpc(cli, "crear_pedido_app", { ...baseD, p_metodo_pago: "tarjeta" }, false);
+  await rpc(cli, "crear_pedido_app", { ...baseD, p_metodo_pago: "efectivo", p_cotizacion_id: null }, false);
+  const pd = await rpc(cli, "crear_pedido_app", { ...baseD, p_metodo_pago: "efectivo" });
+  const pedD = (await caja.from("pedidos").select("barrio, revisar_direccion, revisar_motivo, zona_id").eq("id", pd).single()).data as any;
+  console.log("domicilio en duda:", pedD.barrio, pedD.revisar_direccion, pedD.revisar_motivo);
+  if (pedD.barrio !== "Zúñiga" || !pedD.revisar_direccion || pedD.zona_id !== null) { fallos++; console.log("FALLA domicilio en duda", pedD); }
+  await rpc(laura, "confirmar_direccion", { p_pedido_id: pd }, false);
+  await rpc(caja, "confirmar_direccion", { p_pedido_id: pd });
+  await rpc(caja, "rechazar_pedido_app", { p_pedido_id: pd, p_motivo: "Prueba" });
+  const pedD2 = (await caja.from("pedidos").select("revisar_direccion").eq("id", pd).single()).data as any;
+  const msD = (await cli.from("mensajes").select("texto").eq("pedido_id", pd).order("id")).data as any[];
+  if (pedD2.revisar_direccion || msD.length !== 2 || !msD[1].texto.includes("Prueba")) { fallos++; console.log("FALLA confirmar o rechazar", pedD2, msD); }
   // El tope de egresos y el cierre ciego solo los cambia administración
   const dc = (await caja.from("parametros").select("valores").eq("seccion", "documentos_caja").single()).data as any;
   const subeTope = await caja.from("parametros").update({ valores: { ...dc.valores, tope_egreso_cajero: 9999999 } }).eq("seccion", "documentos_caja");

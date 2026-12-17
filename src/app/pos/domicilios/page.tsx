@@ -138,6 +138,7 @@ export default function PaginaDomicilios() {
                             {p.tipo_entrega === "domicilio" ? "Domicilio" : "Recoge"}
                           </Insignia>
                           {p.pagado && <Insignia color="ok">Pagado</Insignia>}
+                          {p.revisar_direccion && <Insignia color="alerta">Revisar dirección</Insignia>}
                         </div>
                       </div>
                       <div className="mt-2 text-sm">
@@ -146,7 +147,24 @@ export default function PaginaDomicilios() {
                         </a>
                         {p.tipo_entrega === "domicilio" && (
                           <div className="mt-1 rounded-lg bg-marmol p-2 text-xs">
-                            {p.zona_id && barrios[p.zona_id] && <p className="font-semibold">{barrios[p.zona_id]}</p>}
+                            {p.revisar_direccion && (
+                              <div className="mb-2 rounded-lg border border-alerta/40 bg-alerta/10 p-2 text-carbon">
+                                <p className="font-bold text-alerta">⚠ Revisar bien la dirección</p>
+                                {p.revisar_motivo && <p className="mt-0.5">{p.revisar_motivo}</p>}
+                                {puedeCobrar && (
+                                  <button
+                                    disabled={ocupado === p.id}
+                                    onClick={() => accion(p, "confirmar_direccion", { p_pedido_id: p.id }, "Dirección confirmada")}
+                                    className="mt-1 font-semibold text-oro-oscuro underline disabled:opacity-40"
+                                  >
+                                    Ya la confirmé con el cliente
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            {(p.barrio || (p.zona_id && barrios[p.zona_id])) && (
+                              <p className="font-semibold">Barrio {p.barrio || barrios[p.zona_id!]}</p>
+                            )}
                             <p>{p.direccion}</p>
                             {p.detalle_direccion && <p>{p.detalle_direccion}</p>}
                             {p.referencia_direccion && <p className="text-humo">{p.referencia_direccion}</p>}

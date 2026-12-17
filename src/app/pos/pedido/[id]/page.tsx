@@ -49,6 +49,8 @@ export default function PaginaPedido() {
   const [hermanas, setHermanas] = useState<Pedido[]>([]);
 
   const claveBorrador = `ikigai-borrador-${pedidoId}`;
+  // Las cortesías están apagadas salvo que administración las prenda en Parámetros
+  const cortesiasActivas = parametros.ordenes?.cortesias_activas === true;
 
   const cargar = useCallback(async () => {
     const [p, i, s, c] = await Promise.all([
@@ -313,7 +315,7 @@ export default function PaginaPedido() {
                     <p className="text-sm font-semibold">{i.cortesia ? "Gratis" : cop(i.precio_unitario * i.cantidad)}</p>
                     {abierto && i.estado === "activo" && (
                       <div className="flex flex-col items-end">
-                        {!i.cortesia && !pendientes.some((s) => s.item_id === i.id) && (
+                        {cortesiasActivas && !i.cortesia && !pendientes.some((s) => s.item_id === i.id) && (
                           <button onClick={() => setCortesiaItem(i)} className="text-xs font-semibold text-ok hover:underline">
                             Cortesía
                           </button>

@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { avisar } from "@/components/avisos";
 import { AccesoCliente } from "@/components/cliente/acceso-cliente";
-import { BotonOtroPlato } from "@/components/cliente/carta";
-import { MapaDireccion, SelectorBarrio, useCotizacion } from "@/components/cliente/entrega";
+import { BotonBebida, BotonOtroPlato, useIrABebidas } from "@/components/cliente/carta";
+import { MapaDireccion, useCotizacion } from "@/components/cliente/entrega";
 import { useCliente } from "@/components/cliente/proveedor";
 import { AreaTexto, Boton, Campo, Cargando, Vacio } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { mensajeError } from "@/lib/supabase";
-import type { MetodoPago, ZonaDomicilio } from "@/lib/tipos";
+import type { MetodoPago } from "@/lib/tipos";
 
 const CLAVE_DATOS = "ikigai-datos-entrega";
 
@@ -19,16 +19,15 @@ export default function Pedir() {
   const { supabase, session, perfil, cargandoSesion, carrito, totalCarrito, vaciar, config, cambiarCantidad, entrega: elegida, elegirEntrega } =
     useCliente();
   const router = useRouter();
-  const [zonas, setZonas] = useState<ZonaDomicilio[]>([]);
+  const irABebidas = useIrABebidas();
   const entrega: "domicilio" | "recoger" =
     config && !config.domicilio_activo && config.recoger_activo ? "recoger" : config && !config.recoger_activo ? "domicilio" : (elegida ?? "domicilio");
   const setEntrega = elegirEntrega;
-  const [zonaId, setZonaId] = useState<number | null>(null);
+  const [barrio, setBarrio] = useState("");
   const [telefono, setTelefono] = useState("");
   const [direccion, setDireccion] = useState("");
   const [referencia, setReferencia] = useState("");
   const [detalle, setDetalle] = useState("");
-  const [verBarrios, setVerBarrios] = useState(false);
   const [bonoLluvia, setBonoLluvia] = useState(false);
   const [metodo, setMetodo] = useState<MetodoPago>("efectivo");
   const [pagaCon, setPagaCon] = useState<number | "">("");
@@ -36,23 +35,17 @@ export default function Pedir() {
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    supabase
-      .from("zonas_domicilio")
-      .select("*")
-      .eq("activo", true)
-      .order("orden")
-      .then(({ data }) => setZonas((data as ZonaDomicilio[]) ?? []));
     try {
       const g = JSON.parse(window.localStorage.getItem(CLAVE_DATOS) ?? "{}");
       // eslint-disable-next-line react-hooks/set-state-in-effect
       if (g.direccion) setDireccion(g.direccion);
       if (g.referencia) setReferencia(g.referencia);
       if (g.detalle) setDetalle(g.detalle);
-      if (g.zonaId) setZonaId(g.zonaId);
+      if (g.barrio) setBarrio(g.barrio);
     } catch {
       // sin datos guardados
     }
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     if (!perfil) return;
@@ -62,9 +55,9 @@ export default function Pedir() {
 
   const cot = useCotizacion({
     session,
-    activo: entrega === "domicilio" && !!config?.calculo_distancia,
+    activo: entrega === "domicilio",
     direccion,
-    zonaId,
+    barrio,
   });
 
   if (cargandoSesion || !config) return <Cargando />;
@@ -82,25 +75,23 @@ export default function Pedir() {
   }
 
   const nombreCompleto = `${perfil?.nombre ?? ""} ${perfil?.apellido ?? ""}`.trim();
-  const zona = zonas.find((z) => z.id === zonaId);
-  const porDistancia = config.calculo_distancia;
-  const costoBase = entrega !== "domicilio" ? 0 : porDistancia ? (cot.estado === "listo" ? cot.costo ?? 0 : 0) : zona?.costo ?? 0;
+  // El domicilio se cobra siempre por los km de la ruta. El barrio es solo información
+  const costoBase = entrega === "domicilio" && cot.estado === "listo" ? (cot.costo ?? 0) : 0;
   const lluvia = entrega === "domicilio" && config.lluvia_activa && bonoLluvia ? config.recargo_lluvia : 0;
   const domicilio = costoBase + lluvia;
-  const domicilioListo = entrega !== "domicilio" || (!!zona && (!porDistancia || cot.estado === "listo"));
+  const domicilioListo = entrega !== "domicilio" || cot.estado === "listo";
   const total = totalCarrito + domicilio;
   const faltaMinimo = config.pedido_minimo > totalCarrito;
   const metodos: { id: MetodoPago; texto: string; detalle: string; activo: boolean }[] = [
     { id: "efectivo", texto: "Efectivo", detalle: "Pagas al recibir", activo: config.contraentrega_activo },
-    { id: "tarjeta", texto: "Datáfono", detalle: "Tarjeta al recibir", activo: config.contraentrega_activo },
     { id: "transferencia", texto: "Transferencia", detalle: "Al recibir", activo: config.contraentrega_activo },
     { id: "wompi", texto: "Pago en línea", detalle: config.wompi_activo ? "Wompi" : "Muy pronto", activo: config.wompi_activo },
   ];
 
   async function pedir() {
     if (!session) return;
-    if (entrega === "domicilio" && !zona) return avisar("Elige tu barrio", "error");
     if (entrega === "domicilio" && direccion.trim().length < 5) return avisar("Escribe la dirección de entrega", "error");
+    if (entrega === "domicilio" && barrio.trim().length < 2) return avisar("Escribe tu barrio", "error");
     if (!domicilioListo) return avisar(cot.error ?? "Espera a que se calcule el domicilio", "error");
     setEnviando(true);
     const { data, error } = await supabase.rpc("crear_pedido_app", {
@@ -109,18 +100,19 @@ export default function Pedir() {
       p_nombre: nombreCompleto,
       p_telefono: telefono,
       p_metodo_pago: metodo,
-      p_zona_id: entrega === "domicilio" ? zonaId : null,
+      p_zona_id: null,
       p_direccion: entrega === "domicilio" ? direccion : null,
       p_referencia: entrega === "domicilio" ? referencia : null,
       p_paga_con: metodo === "efectivo" && pagaCon ? pagaCon : null,
       p_notas: notas || null,
       p_detalle_direccion: entrega === "domicilio" ? detalle || null : null,
-      p_cotizacion_id: entrega === "domicilio" && porDistancia ? cot.id ?? null : null,
+      p_cotizacion_id: entrega === "domicilio" ? (cot.id ?? null) : null,
       p_bono_lluvia: lluvia > 0,
+      p_barrio: entrega === "domicilio" ? barrio.trim() : null,
     });
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
-    window.localStorage.setItem(CLAVE_DATOS, JSON.stringify({ direccion, referencia, detalle, zonaId }));
+    window.localStorage.setItem(CLAVE_DATOS, JSON.stringify({ direccion, referencia, detalle, barrio }));
     vaciar();
     router.replace(`/pedido/${data}`);
   }
@@ -148,38 +140,6 @@ export default function Pedir() {
                   <div className="mt-5 space-y-5">
                     <div>
                       <span className="mb-1.5 block text-sm font-bold">
-                        Barrio <span className="text-peligro">*</span>
-                      </span>
-                      {zona ? (
-                        <div className="flex items-center justify-between gap-3 rounded-2xl border-2 border-oro bg-oro/5 px-4 py-3">
-                          <span className="min-w-0">
-                            <span className="block font-bold">{zona.nombre}</span>
-                            <span className="text-sm text-humo">
-                              {!porDistancia
-                                ? `Domicilio ${cop(zona.costo)}`
-                                : cot.estado === "listo"
-                                  ? `Domicilio ${cop(cot.costo ?? 0)}`
-                                  : "El domicilio se calcula con tu dirección"}
-                            </span>
-                          </span>
-                          <button type="button" onClick={() => setVerBarrios(true)} className="shrink-0 text-sm font-semibold text-oro-oscuro underline">
-                            Cambiar
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setVerBarrios(true)}
-                          className="flex w-full items-center justify-between rounded-2xl border-2 border-dashed border-arena px-4 py-3.5 text-left font-semibold text-humo hover:border-oro"
-                        >
-                          Elige tu barrio
-                          <span className="text-xl">›</span>
-                        </button>
-                      )}
-                    </div>
-
-                    <div>
-                      <span className="mb-1.5 block text-sm font-bold">
                         ¿A dónde lo llevamos? <span className="text-peligro">*</span>
                       </span>
                       <div className="space-y-2.5 rounded-2xl border border-arena p-3">
@@ -190,6 +150,13 @@ export default function Pedir() {
                           onChange={(e) => setDireccion(e.target.value)}
                           placeholder="Dirección. Ej. Calle 32B # 32C Sur-02"
                           maxLength={200}
+                        />
+                        <Campo
+                          aria-label="Barrio"
+                          value={barrio}
+                          onChange={(e) => setBarrio(e.target.value)}
+                          placeholder="Barrio. Ej. Zúñiga"
+                          maxLength={80}
                         />
                         <Campo
                           aria-label="Edificio, torre o apartamento"
@@ -215,25 +182,31 @@ export default function Pedir() {
                       lng={cot.estado === "listo" || cot.estado === "error" ? cot.lng : undefined}
                     />
 
-                    {porDistancia && (
-                      <div
-                        className={`rounded-2xl px-4 py-3 text-sm ${
-                          cot.estado === "error" ? "bg-peligro/10 text-peligro" : cot.estado === "listo" ? "bg-ok/10 text-ok" : "bg-marmol text-humo"
-                        }`}
-                        aria-live="polite"
-                      >
-                        {cot.estado === "inactivo" && "Elige tu barrio y escribe la dirección para calcular el domicilio."}
-                        {cot.estado === "calculando" && "Calculando la distancia desde el restaurante…"}
-                        {cot.estado === "listo" && (
-                          <span className="font-semibold">
-                            {cot.porBarrio ? "Domicilio según tu barrio" : `Estás a ${String(cot.km).replace(".", ",")} km`} · {cop(cot.costo ?? 0)}
-                            {cot.simulado && <span className="block text-xs font-normal text-humo">En la demostración la distancia es simulada.</span>}
-                          </span>
-                        )}
-                        {cot.estado === "error" && cot.error}
-                        {cot.estado === "no_disponible" && "No pudimos calcular el domicilio en este momento. Llámanos para confirmar."}
-                      </div>
-                    )}
+                    <div
+                      className={`rounded-2xl px-4 py-3 text-sm ${
+                        cot.estado === "error"
+                          ? "bg-peligro/10 text-peligro"
+                          : cot.estado === "listo" && cot.revisar
+                            ? "bg-alerta/15 text-carbon"
+                            : cot.estado === "listo"
+                              ? "bg-ok/10 text-ok"
+                              : "bg-marmol text-humo"
+                      }`}
+                      aria-live="polite"
+                    >
+                      {cot.estado === "inactivo" && "Escribe la dirección para calcular el domicilio."}
+                      {cot.estado === "calculando" && "Calculando la ruta desde el restaurante…"}
+                      {cot.estado === "listo" && (
+                        <span className="font-semibold">
+                          {cot.km !== undefined && cot.km !== null ? `Estás a ${String(cot.km).replace(".", ",")} km · ` : "Domicilio · "}
+                          {cop(cot.costo ?? 0)}
+                          {cot.revisar && cot.aviso && <span className="mt-1 block font-normal">{cot.aviso}</span>}
+                          {cot.simulado && <span className="block text-xs font-normal text-humo">En la demostración la distancia es simulada.</span>}
+                        </span>
+                      )}
+                      {cot.estado === "error" && cot.error}
+                      {cot.estado === "no_disponible" && "No pudimos calcular el domicilio en este momento. Llámanos para confirmar."}
+                    </div>
 
                     {config.lluvia_activa && config.recargo_lluvia > 0 && (
                       <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-arena p-3">
@@ -321,8 +294,9 @@ export default function Pedir() {
               </li>
             ))}
           </ul>
-          <div className="mt-3">
+          <div className="mt-3 space-y-2">
             <BotonOtroPlato alTocar={() => router.push("/")} />
+            <BotonBebida alTocar={irABebidas} />
           </div>
           <div className="mt-3 space-y-1 border-t border-arena pt-3 text-sm">
             <div className="flex justify-between">
@@ -332,7 +306,7 @@ export default function Pedir() {
             {entrega === "domicilio" && (
               <div className="flex justify-between">
                 <span className="text-humo">Domicilio</span>
-                <span>{domicilioListo ? cop(costoBase) : !zona ? "Elige barrio" : "Por calcular"}</span>
+                <span>{domicilioListo ? cop(costoBase) : "Por calcular"}</span>
               </div>
             )}
             {lluvia > 0 && (
@@ -359,13 +333,6 @@ export default function Pedir() {
           </Boton>
           <p className="mt-2 text-center text-xs text-humo">El restaurante confirmará tu pedido en unos minutos.</p>
         </aside>
-        <SelectorBarrio
-          abierto={verBarrios}
-          alCerrar={() => setVerBarrios(false)}
-          zonas={zonas}
-          mostrarCosto={!config.calculo_distancia}
-          alElegir={(z) => setZonaId(z.id)}
-        />
       </div>
     </div>
   );

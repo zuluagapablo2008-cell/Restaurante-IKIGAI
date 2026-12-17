@@ -26,17 +26,26 @@ con la opción "Agregar a la pantalla de inicio".
   Debajo va Lo más pedido del último mes. Cada grupo abre su propia página, donde
   los platos se ven como en la carta impresa: nombre, descripción y precio, y se
   agregan con un toque, entero o medio rollo
-- En Tu pedido siempre está el botón Agregar otro plato
+- En Tu pedido siempre están los botones Agregar otro plato y Agregar bebida, que lleva
+  directo a la sección de bebidas
 - Rollo entero o medio rollo, notas por plato y promociones con el precio rebajado
 - En computador el pedido se ve siempre en un panel a la derecha
-- Al pagar un domicilio se pide en orden: barrio, dirección, edificio o apartamento
-  e indicaciones para el domiciliario. Debajo sale el mapa de Google con el punto de
-  la dirección, sin tener en cuenta los dos complementos
-- Domicilio cobrado por distancia real desde el restaurante con la tabla de precios,
-  o por barrio si el cobro por distancia está apagado
+- Al pagar un domicilio se pide en orden: dirección, barrio, edificio o apartamento
+  e indicaciones para el domiciliario. El barrio se escribe, no se elige de una lista,
+  y no cambia el precio. Debajo sale el mapa de Google con el punto de la dirección
+- Domicilio cobrado por los km de la ruta más corta en carro que mide Google desde el
+  restaurante, con la tabla de precios
+- Si la dirección queda en duda, el pedido no se frena: entra con el aviso Revisar bien
+  la dirección para caja. Pasa cuando Google no la encuentra, solo ubica la zona, la
+  cambia por una parecida, la pone fuera del área metropolitana, la ruta pasa del máximo
+  de km o Google no responde. Caja la confirma con el cliente y quita el aviso
 - Bono por lluvia opcional para el domiciliario cuando caja activa Está lloviendo
-- Pago contraentrega en efectivo, datáfono o transferencia. Wompi queda listo para activar
+- Pago contraentrega en efectivo o transferencia. El datáfono es solo del punto de venta.
+  Wompi queda listo para activar
 - Seguimiento del pedido en tiempo real y chat directo con el restaurante
+- El chat recibe mensajes automáticos: al pedir, Gracias por pedir en Ikigai, estamos
+  revisando tu pedido. Luego pedido aceptado, listo para recoger, despachado, rechazado
+  con el motivo o cancelado
 - El cliente puede cancelar mientras el restaurante no haya aceptado
 
 **Web del restaurante**
@@ -67,8 +76,9 @@ con la opción "Agregar a la pantalla de inicio".
   Fuera del cierre ciego muestra el cuadre de efectivo: ventas más ingresos menos
   egresos más base
 - Tiempos del plato: entrada, fuerte, postre y bebida. La comanda sale agrupada por tiempo
-- Cortesías: caja las da de una y aprueba las que piden los meseros. El producto queda
-  en $0 y sale en el informe de cortesías
+- Cortesías: apagadas para evitar fraudes. Solo un administrador o el dueño las prende en
+  Parámetros, Órdenes. Prendidas, caja las da de una y aprueba las que piden los meseros.
+  El producto queda en $0 y sale en el informe de cortesías
 - Separar cuenta en la misma mesa para cobrar aparte, unir cuentas y cambiar el número
   de personas. Todo queda en la auditoría
 - Precuenta y recibo con el formato del restaurante: datos del negocio, mesero, cliente,
@@ -118,7 +128,7 @@ con la opción "Agregar a la pantalla de inicio".
 - Descarga de todo en Excel, con una hoja por reporte y el detalle de cada pedido
 - Aprobación de anulaciones y descuentos
 - Auditoría completa que nadie puede borrar
-- Personal con usuario propio y roles, barrios, tabla de precios por distancia, mesas y ajustes
+- Personal con usuario propio y roles, tabla de precios por distancia, mesas y ajustes
 
 ## Control contra robos
 
@@ -245,11 +255,12 @@ cliente no puede cambiar el valor.
    Sin ella el mapa también sale, con el modo público de Google Maps
 4. En la app del dueño, en Ajustes, toca Ubicar con Google. Toma la dirección del
    restaurante, Transversal 31 Sur # 32D-70, Zona 2, Envigado, y guarda el punto.
-   Revisa el punto con el enlace y activa Cobrar el domicilio por distancia
+   Revisa el punto con el enlace
 
 La dirección del cliente se busca cerca del restaurante, así una dirección de
 Medellín, Sabaneta o Itagüí sale en el municipio correcto. Si la llave no está o
-Google no responde, se cobra el valor del barrio para no frenar los pedidos.
+Google no responde, se cobra la tarifa más baja y el pedido entra con el aviso de
+revisar la dirección para que caja confirme el valor.
 
 ## Publicar
 
@@ -322,7 +333,6 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
 
 - Conectar el proyecto de Supabase nuevo
 - Faltan del POS anterior: reservas, anticipos sobre una orden y pesar productos
-- Lista real de barrios. Los actuales son de ejemplo
 - Revisar la tabla de precios por distancia. Algunos valores de la foto no se leían
   bien: de 1,6 a 1,7 km y de 7,6 a 9,3 km. Se corrigen en Ajustes
 - Llave de Google Maps. Con ella se toca Ubicar con Google en Ajustes

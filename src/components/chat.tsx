@@ -70,6 +70,14 @@ export function ChatPedido({
           </p>
         )}
         {mensajes.map((m) => {
+          // Los mensajes automáticos del estado del pedido van al centro para caja
+          if (m.automatico && !soyCliente) {
+            return (
+              <p key={m.id} className="px-4 text-center text-xs text-humo">
+                Mensaje automático · {m.texto} · {hora(m.created_at)}
+              </p>
+            );
+          }
           const mio = m.de_cliente === soyCliente;
           return (
             <div key={m.id} className={`flex ${mio ? "justify-end" : "justify-start"}`}>

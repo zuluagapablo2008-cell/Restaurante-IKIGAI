@@ -20,8 +20,8 @@ export async function imprimirPrefacturaDomicilio(supabase: SupabaseClient, pedi
   ]);
   const pedido = p.data as Pedido | null;
   if (!pedido) return avisar("No se encontró el pedido", "error");
-  let barrio: string | null = null;
-  if (pedido.zona_id) {
+  let barrio: string | null = pedido.barrio ?? null;
+  if (!barrio && pedido.zona_id) {
     const z = await supabase.from("zonas_domicilio").select("nombre").eq("id", pedido.zona_id).maybeSingle();
     barrio = (z.data as { nombre: string } | null)?.nombre ?? null;
   }
@@ -69,7 +69,8 @@ export function ModalFactura({
     const ped = p.data as Pedido;
     setPedido(ped);
     setItems((i.data as PedidoItem[]) ?? []);
-    if (ped?.zona_id) {
+    if (ped?.barrio) setBarrio(ped.barrio);
+    else if (ped?.zona_id) {
       const z = await supabase.from("zonas_domicilio").select("nombre").eq("id", ped.zona_id).maybeSingle();
       setBarrio((z.data as { nombre: string } | null)?.nombre ?? null);
     } else setBarrio(null);

@@ -90,6 +90,13 @@ export const SECCIONES: SeccionParametros[] = [
       { clave: "bloquear_sin_caja", etiqueta: "No dejar abrir mesas si la caja está cerrada", tipo: "booleano" },
       { clave: "exigir_personas", etiqueta: "Pedir número de personas al abrir mesa", tipo: "booleano" },
       { clave: "minutos_alerta_mesa", etiqueta: "Minutos para marcar una mesa como demorada", tipo: "numero" },
+      {
+        clave: "cortesias_activas",
+        etiqueta: "Permitir cortesías en las órdenes",
+        tipo: "booleano",
+        soloAdmin: true,
+        ayuda: "Apagadas para evitar fraudes. Si se prenden, caja las aplica sin que nadie las revise.",
+      },
     ],
     preguntas: ["¿Los meseros pueden abrir mesas antes de que caja haga la apertura?"],
   },

@@ -167,7 +167,8 @@ export default function SeguimientoPedido() {
           <div className="mt-4 space-y-1 rounded-2xl bg-marmol p-3 text-sm">
             <p>
               <b>{pedido.tipo_entrega === "domicilio" ? "Entrega en" : "Recoges en el restaurante"}</b>
-              {pedido.tipo_entrega === "domicilio" && `: ${pedido.direccion}${pedido.detalle_direccion ? `, ${pedido.detalle_direccion}` : ""}`}
+              {pedido.tipo_entrega === "domicilio" &&
+                `: ${pedido.direccion}${pedido.detalle_direccion ? `, ${pedido.detalle_direccion}` : ""}${pedido.barrio ? `. Barrio ${pedido.barrio}` : ""}`}
             </p>
             {pedido.metodo_pago_previsto && (
               <p>

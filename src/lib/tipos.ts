@@ -121,6 +121,9 @@ export interface Pedido {
   referencia_direccion: string | null;
   detalle_direccion: string | null;
   zona_id: number | null;
+  barrio?: string | null;
+  revisar_direccion?: boolean;
+  revisar_motivo?: string | null;
   costo_domicilio: number;
   recargo_lluvia: number;
   distancia_km: number | null;
@@ -267,8 +270,9 @@ export interface ResumenCaja {
 export interface Mensaje {
   id: number;
   pedido_id: number;
-  autor_id: string;
+  autor_id: string | null;
   de_cliente: boolean;
+  automatico?: boolean;
   texto: string;
   created_at: string;
   leido_at: string | null;

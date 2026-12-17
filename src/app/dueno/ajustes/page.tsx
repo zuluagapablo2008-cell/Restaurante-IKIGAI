@@ -6,30 +6,26 @@ import { avisar } from "@/components/avisos";
 import { AreaTexto, Boton, Campo, Cargando, Interruptor, Tarjeta, Vacio } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { mensajeError } from "@/lib/supabase";
-import type { Configuracion, Mesa, TarifaDomicilio, ZonaDomicilio } from "@/lib/tipos";
+import type { Configuracion, Mesa, TarifaDomicilio } from "@/lib/tipos";
 
 export default function Ajustes() {
   const { supabase, esDueno } = usePersonal();
   const [cfg, setCfg] = useState<Configuracion | null>(null);
-  const [zonas, setZonas] = useState<ZonaDomicilio[]>([]);
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [ubicando, setUbicando] = useState(false);
-  const [nuevaZona, setNuevaZona] = useState({ nombre: "", costo: 0 });
   const [nuevaMesa, setNuevaMesa] = useState({ nombre: "", zona: "Adentro" });
   const [tarifas, setTarifas] = useState<TarifaDomicilio[]>([]);
   const [nuevaTarifa, setNuevaTarifa] = useState<{ km: number | ""; costo: number | "" }>({ km: "", costo: "" });
 
   const cargar = useCallback(async () => {
-    const [c, z, m, t] = await Promise.all([
+    const [c, m, t] = await Promise.all([
       supabase.from("configuracion").select("*").eq("id", 1).single(),
-      supabase.from("zonas_domicilio").select("*").order("orden"),
       supabase.from("mesas").select("*").order("orden"),
       supabase.from("tarifas_domicilio").select("*").order("hasta_km"),
     ]);
     setTarifas((t.data as TarifaDomicilio[]) ?? []);
     setCfg(c.data as Configuracion);
-    setZonas((z.data as ZonaDomicilio[]) ?? []);
     setMesas((m.data as Mesa[]) ?? []);
   }, [supabase]);
   useEffect(() => {
@@ -121,7 +117,7 @@ export default function Ajustes() {
       <Tarjeta>
         <h2 className="font-bold">Domicilio por distancia</h2>
         <p className="mb-3 text-sm text-humo">
-          La app ubica la dirección del cliente en Google Maps, mide la ruta desde el restaurante y cobra según la tabla. Necesita la llave de Google en el servidor. Si Google no responde se cobra el valor del barrio.
+          La app ubica la dirección del cliente en Google Maps, mide la ruta desde el restaurante y cobra según la tabla. Toma los km de la ruta más corta en carro. Necesita la llave de Google en el servidor. Si la dirección queda en duda, el pedido entra con un aviso para que caja la revise. El barrio lo escribe el cliente y no cambia el precio.
         </p>
         <div className="grid gap-3 sm:grid-cols-3">
           <Campo etiqueta="Ciudad" value={cfg.ciudad} onChange={(e) => set({ ciudad: e.target.value })} placeholder="Ciudad del restaurante" />
@@ -181,12 +177,6 @@ export default function Ajustes() {
           >
             Guardar ubicación
           </Boton>
-          <Interruptor
-            activo={cfg.calculo_distancia}
-            disabled={!cfg.ubicacion_lat || !cfg.ubicacion_lng}
-            alCambiar={(v) => guardar({ calculo_distancia: v })}
-            etiqueta="Cobrar el domicilio por distancia"
-          />
           <Interruptor activo={cfg.lluvia_activa} alCambiar={(v) => guardar({ lluvia_activa: v })} etiqueta="Está lloviendo" />
         </div>
 
@@ -259,54 +249,6 @@ export default function Ajustes() {
       </Tarjeta>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Tarjeta>
-          <h2 className="font-bold">Barrios</h2>
-          <p className="mb-3 text-xs text-humo">
-            El cliente elige su barrio antes de escribir la dirección. El valor de cada barrio solo se cobra si el cobro por distancia está apagado.
-          </p>
-          <ul className="divide-y divide-arena text-sm">
-            {zonas.map((z) => (
-              <li key={z.id} className="flex items-center gap-2 py-2">
-                <span className={`flex-1 ${!z.activo ? "text-humo line-through" : ""}`}>{z.nombre}</span>
-                <input
-                  type="number"
-                  defaultValue={z.costo}
-                  className="w-24 rounded-lg border border-arena px-2 py-1 text-right"
-                  onBlur={async (e) => {
-                    if (Number(e.target.value) === z.costo) return;
-                    await supabase.from("zonas_domicilio").update({ costo: Number(e.target.value) || 0 }).eq("id", z.id);
-                    avisar(`${z.nombre}: ${cop(Number(e.target.value))}`);
-                  }}
-                />
-                <Interruptor
-                  activo={z.activo}
-                  alCambiar={async (v) => {
-                    await supabase.from("zonas_domicilio").update({ activo: v }).eq("id", z.id);
-                    cargar();
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex gap-2">
-            <input placeholder="Nuevo barrio" value={nuevaZona.nombre} onChange={(e) => setNuevaZona({ ...nuevaZona, nombre: e.target.value })} className="min-w-0 flex-1 rounded-xl border border-arena px-3 py-2 text-sm" />
-            <input type="number" placeholder="Costo" value={nuevaZona.costo || ""} onChange={(e) => setNuevaZona({ ...nuevaZona, costo: Number(e.target.value) })} className="w-24 rounded-xl border border-arena px-3 py-2 text-sm" />
-            <Boton
-              variante="primario"
-              tamano="sm"
-              onClick={async () => {
-                if (!nuevaZona.nombre.trim()) return;
-                const { error } = await supabase.from("zonas_domicilio").insert({ nombre: nuevaZona.nombre.trim(), costo: nuevaZona.costo, orden: zonas.length + 1 });
-                if (error) return avisar(mensajeError(error), "error");
-                setNuevaZona({ nombre: "", costo: 0 });
-                cargar();
-              }}
-            >
-              Agregar
-            </Boton>
-          </div>
-        </Tarjeta>
-
         <Tarjeta>
           <h2 className="mb-3 font-bold">Mesas</h2>
           <ul className="divide-y divide-arena text-sm">

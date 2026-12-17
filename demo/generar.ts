@@ -216,7 +216,11 @@ async function main() {
     }
     if (m === "Mesa 4") {
       const it = (await pedro.from("pedido_items").select("id").eq("pedido_id", id).limit(1)).data as { id: number }[];
+      // Las cortesías vienen apagadas. La demo las prende un momento para
+      // que el informe de cortesías tenga un ejemplo
+      await db.query("update public.parametros set valores = valores || '{\"cortesias_activas\": true}' where seccion = 'ordenes'");
       await rpc(pedro, "solicitar_cortesia", { p_item_id: it[0].id, p_motivo: "Cumpleaños del cliente" });
+      await db.query("update public.parametros set valores = valores || '{\"cortesias_activas\": false}' where seccion = 'ordenes'");
     }
     if (m === "Mesa 12") {
       const it = (await laura.from("pedido_items").select("id").eq("pedido_id", id).order("id", { ascending: false }).limit(1)).data as { id: number }[];
@@ -239,11 +243,12 @@ async function main() {
 
   const cli = crearCliente(motor);
   await cli.auth.signUp({ email: "camila@correo.com", password: "123456", options: { data: { nombre: "Camila", apellido: "Restrepo" } } });
-  const zona = ((await cli.from("zonas_domicilio").select("id").order("orden").limit(1)).data as { id: number }[])[0];
   const yo = (await cli.auth.getUser()).data.user!;
+  // Google ubicó solo la zona: el pedido entra con aviso para que caja revise la dirección
   const cot = await db.query<{ id: string }>(
-    "insert into public.cotizaciones_domicilio (cliente_id, zona_id, direccion, distancia_km, costo) values ($1, $2, $3, 3.4, public.costo_domicilio_por_km(3.4)) returning id",
-    [yo.id, zona.id, "Calle 7 # 39-120"],
+    `insert into public.cotizaciones_domicilio (cliente_id, direccion, distancia_km, costo, revisar, motivo)
+     values ($1, $2, 3.4, public.costo_domicilio_por_km(3.4), true, 'Google solo ubicó la zona, no la dirección exacta') returning id`,
+    [yo.id, "Calle 7 # 39-120"],
   );
   const ap = await rpc(cli, "crear_pedido_app", {
     p_items: [
@@ -255,7 +260,7 @@ async function main() {
     p_nombre: "Camila Restrepo",
     p_telefono: "3017654321",
     p_metodo_pago: "efectivo",
-    p_zona_id: zona.id,
+    p_barrio: "El Poblado",
     p_direccion: "Calle 7 # 39-120",
     p_detalle_direccion: "Edificio de ejemplo, apto 1104",
     p_referencia: "Timbrar en la portería",
