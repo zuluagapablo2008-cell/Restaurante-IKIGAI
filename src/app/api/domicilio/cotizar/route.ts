@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { geocodificar, kmEnLineaRecta, medirRuta, supabaseServicio } from "@/lib/google-maps";
+import { medirDireccion, supabaseServicio } from "@/lib/google-maps";
 
 // Calcula el domicilio de un cliente:
 // 1. Ubica la dirección en Google Maps, cerca del restaurante
@@ -10,9 +10,6 @@ import { geocodificar, kmEnLineaRecta, medirRuta, supabaseServicio } from "@/lib
 // El barrio no cambia el precio: solo ayuda a Google a ubicar la dirección.
 // Si algo queda en duda, el pedido no se frena: entra marcado para que caja
 // revise bien la dirección antes de despacharlo.
-
-// Más allá de esto en línea recta ya no es el área metropolitana
-const KM_AREA_METROPOLITANA = 30;
 
 function respuesta(datos: Record<string, unknown>, estado = 200) {
   return NextResponse.json(datos, { status: estado });
@@ -85,33 +82,29 @@ export async function POST(req: Request) {
   // departamento ayuda a Google y la cercanía al restaurante decide entre
   // municipios con calles del mismo nombre
   const departamento = (cfg.ciudad ?? "").split(",").pop()?.trim() || "";
-  const geo = await geocodificar(llave, [direccion, barrio, departamento, "Colombia"].filter(Boolean).join(", "), local);
-  if (geo.tipo === "sin_servicio") {
+  const m = await medirDireccion(llave, local, [direccion, barrio, departamento, "Colombia"].filter(Boolean).join(", "));
+  if (m.estado === "sin_servicio") {
     return enDuda(
       "Google Maps no respondió y no se midió la distancia",
       "No pudimos medir la distancia en este momento. Haz tu pedido y el restaurante confirma el valor del domicilio.",
     );
   }
-  if (geo.tipo === "no_encontrado") {
+  if (m.estado === "no_encontrado") {
     return enDuda(
       "Google Maps no encontró la dirección",
       "No encontramos esa dirección en el mapa. Revísala. Si está bien, haz tu pedido y el restaurante la confirma contigo.",
     );
   }
-  const { lat, lng } = geo.punto;
-  const punto = { direccion_encontrada: geo.punto.direccion, lat, lng };
-
-  const lineaRecta = kmEnLineaRecta(local, { lat, lng });
-  if (lineaRecta > KM_AREA_METROPOLITANA) {
+  const { lat, lng } = m.punto;
+  const punto = { direccion_encontrada: m.punto.direccion, lat, lng };
+  if (m.estado === "fuera_area") {
     return enDuda(
-      `Google ubicó la dirección en ${geo.punto.direccion}, a ${Math.round(lineaRecta)} km en línea recta, fuera del área metropolitana`,
+      `Google ubicó la dirección en ${m.punto.direccion}, a ${Math.round(m.lineaRecta)} km en línea recta, fuera del área metropolitana`,
       "Esa dirección quedó muy lejos en el mapa. Revisa que esté bien escrita y que tenga el municipio.",
       punto,
     );
   }
-
-  const metros = await medirRuta(llave, local, { lat, lng });
-  if (!metros) {
+  if (m.estado === "sin_ruta") {
     return enDuda(
       "Google ubicó la dirección pero no pudo medir la ruta en carro",
       "No pudimos medir la ruta en este momento. Haz tu pedido y el restaurante confirma el valor del domicilio.",
@@ -119,7 +112,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const km = Math.ceil(metros / 100) / 10;
+  const km = m.km;
   const kmTexto = String(km).replace(".", ",");
   if (km > kmMax) {
     return enDuda(
@@ -132,10 +125,7 @@ export async function POST(req: Request) {
   if (costo === null) return respuesta({ error: "No hay tarifa para esa distancia. Llámanos para confirmar" }, 500);
 
   // Encontrada pero sin precisión: se cobra por la ruta y caja la revisa
-  const dudas = [
-    geo.punto.aproximada && "Google solo ubicó la zona, no la dirección exacta",
-    geo.punto.parcial && `Google no encontró la dirección exacta y la cambió por ${geo.punto.direccion}`,
-  ].filter(Boolean) as string[];
+  const dudas = m.dudas;
   const revisar = dudas.length > 0;
 
   const id = await guardar({ ...punto, distancia_km: km, costo, metodo: "distancia", revisar, motivo: revisar ? dudas.join(". ") : null });
@@ -149,7 +139,7 @@ export async function POST(req: Request) {
     costo,
     lat,
     lng,
-    direccion_encontrada: geo.punto.direccion,
+    direccion_encontrada: m.punto.direccion,
     revisar,
     aviso: revisar ? "No ubicamos tu dirección con total precisión. Revísala. El restaurante la confirma antes de despacharlo." : undefined,
   });

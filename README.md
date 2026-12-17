@@ -257,6 +257,10 @@ cliente no puede cambiar el valor.
    restaurante, Transversal 31 Sur # 32D-70, Zona 2, Envigado, y guarda el punto.
    Revisa el punto con el enlace
 
+Para probar la llave antes de publicar: `npm run probar:google` ubica el restaurante,
+mide la ruta más corta a varias direcciones reales y muestra el valor del domicilio
+y un enlace para comparar cada ruta en Google Maps.
+
 La dirección del cliente se busca cerca del restaurante, así una dirección de
 Medellín, Sabaneta o Itagüí sale en el municipio correcto. Si la llave no está o
 Google no responde, se cobra la tarifa más baja y el pedido entra con el aviso de

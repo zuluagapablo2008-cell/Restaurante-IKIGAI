@@ -49,10 +49,11 @@ const ZONAS = new Set([
 ]);
 
 export async function geocodificar(llave: string, texto: string, cerca?: { lat: number; lng: number }): Promise<ResultadoGeo> {
-  const p = new URLSearchParams({ address: texto, components: "country:CO", region: "co", language: "es", key: llave });
+  // La llave va en el encabezado y no en la dirección web, para que no quede en registros
+  const p = new URLSearchParams({ address: texto, components: "country:CO", region: "co", language: "es" });
   // Prefiere resultados en unos 13 km alrededor del restaurante
   if (cerca) p.set("bounds", `${cerca.lat - 0.12},${cerca.lng - 0.12}|${cerca.lat + 0.12},${cerca.lng + 0.12}`);
-  const geo = (await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${p}`)
+  const geo = (await fetch(`https://maps.googleapis.com/maps/api/geocode/json?${p}`, { headers: { "X-Goog-Api-Key": llave } })
     .then((r) => r.json())
     .catch(() => null)) as RespuestaGeo | null;
   if (!geo) return { tipo: "sin_servicio" };
@@ -101,4 +102,32 @@ export function kmEnLineaRecta(a: { lat: number; lng: number }, b: { lat: number
   const dLng = rad(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 6371 * 2 * Math.asin(Math.sqrt(h));
+}
+
+// Más allá de esto en línea recta ya no es el área metropolitana
+export const KM_AREA_METROPOLITANA = 30;
+
+export type Medicion =
+  | { estado: "sin_servicio" }
+  | { estado: "no_encontrado" }
+  | { estado: "fuera_area"; punto: Punto; lineaRecta: number }
+  | { estado: "sin_ruta"; punto: Punto; lineaRecta: number }
+  | { estado: "medida"; punto: Punto; lineaRecta: number; km: number; dudas: string[] };
+
+// Ubica la dirección, revisa que quede en el área metropolitana y mide la
+// ruta más corta en carro. Devuelve las dudas que caja debe revisar
+export async function medirDireccion(llave: string, local: { lat: number; lng: number }, texto: string): Promise<Medicion> {
+  const geo = await geocodificar(llave, texto, local);
+  if (geo.tipo === "sin_servicio") return { estado: "sin_servicio" };
+  if (geo.tipo === "no_encontrado") return { estado: "no_encontrado" };
+  const punto = geo.punto;
+  const lineaRecta = kmEnLineaRecta(local, punto);
+  if (lineaRecta > KM_AREA_METROPOLITANA) return { estado: "fuera_area", punto, lineaRecta };
+  const metros = await medirRuta(llave, local, punto);
+  if (!metros) return { estado: "sin_ruta", punto, lineaRecta };
+  const dudas = [
+    punto.aproximada && "Google solo ubicó la zona, no la dirección exacta",
+    punto.parcial && `Google no encontró la dirección exacta y la cambió por ${punto.direccion}`,
+  ].filter(Boolean) as string[];
+  return { estado: "medida", punto, lineaRecta, km: Math.ceil(metros / 100) / 10, dudas };
 }

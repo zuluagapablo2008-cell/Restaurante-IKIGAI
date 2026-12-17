@@ -15,6 +15,7 @@
     "demo:datos": "esbuild demo/generar.ts --bundle --platform=node --format=esm --packages=external --outfile=demo/.generar.mjs --log-level=warning && node demo/.generar.mjs",
     "probar:siigo": "esbuild demo/probar-siigo.ts --bundle --platform=node --format=esm --packages=external --outfile=demo/.probar-siigo.mjs --log-level=warning && node demo/.probar-siigo.mjs",
     "probar:caja": "esbuild demo/probar-caja.ts --bundle --platform=node --format=esm --packages=external --outfile=demo/.probar-caja.mjs --log-level=warning && node demo/.probar-caja.mjs",
+    "probar:google": "esbuild scripts/probar-google.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/.probar-google.mjs --log-level=warning && node scripts/.probar-google.mjs",
     "mapa": "esbuild scripts/mapa-del-sistema.ts --bundle --platform=node --format=esm --packages=external --outfile=scripts/.mapa.mjs --log-level=warning && node scripts/.mapa.mjs",
     "demo": "npm run demo:datos && node demo/construir.mjs"
   },
