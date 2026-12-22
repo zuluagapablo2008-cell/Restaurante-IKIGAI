@@ -88,7 +88,7 @@ function ListaMovimientos({
                 {m.descripcion && <span className="block text-xs text-humo">{m.descripcion}</span>}
               </td>
               <td className="p-3">
-                {m.tercero_id ? terceros[m.tercero_id]?.nombre : ""}
+                {m.tercero_id ? terceros[m.tercero_id]?.nombre : m.beneficiario ?? ""}
                 {m.pedido_id ? <span className="block text-xs text-humo">Orden {m.pedido_id}</span> : null}
               </td>
               <td className="p-3">{NOMBRE_METODO[m.forma_pago as MetodoPago] ?? m.forma_pago}</td>
@@ -104,7 +104,7 @@ function ListaMovimientos({
                       htmlMovimiento(
                         m,
                         concepto(m.concepto_id),
-                        m.tercero_id ? terceros[m.tercero_id]?.nombre ?? null : null,
+                        m.tercero_id ? terceros[m.tercero_id]?.nombre ?? null : m.beneficiario ?? null,
                         personal[m.creado_por ?? ""]?.nombre ?? "",
                         encabezadoDe(parametros),
                       ),
@@ -190,6 +190,8 @@ export function IngresosEgresos() {
   const [tercero, setTercero] = useState<Tercero | null>(null);
   const [pedidoId, setPedidoId] = useState<number | null>(null);
   const [descripcion, setDescripcion] = useState("");
+  const [beneficiario, setBeneficiario] = useState("");
+  const [verTercero, setVerTercero] = useState(false);
   const [ordenes, setOrdenes] = useState<Pedido[]>([]);
   const [reparto, setReparto] = useState<{ nombre: string; propinas: number }[]>([]);
   const [saldo, setSaldo] = useState<number | null>(null);
@@ -244,7 +246,9 @@ export function IngresosEgresos() {
 
   const formas = formasPago.filter((f) => f.activo && !NO_CAJA.includes(f.codigo));
   const faltaPedido = concepto?.pide_pedido && !pedidoId;
-  const faltaTercero = (concepto?.pide_tercero || esAbono) && !tercero;
+  // Basta con escribir qué se compra o a quién se le paga. El tercero guardado es opcional
+  const pideQuien = !!concepto && !esPropinas && (concepto.pide_tercero || (tipo === "egreso" && !esDomicilio));
+  const faltaTercero = (esAbono && !tercero) || (!!concepto?.pide_tercero && !tercero && beneficiario.trim().length < 3);
   const superaTope = tipo === "egreso" && !esAdmin && tope > 0 && Number(valor) > tope;
 
   async function guardar() {
@@ -258,18 +262,21 @@ export function IngresosEgresos() {
       p_pedido_id: pedidoId,
       p_descripcion: descripcion || null,
       p_banco_id: null,
+      p_beneficiario: !tercero && beneficiario.trim() ? beneficiario.trim() : null,
     });
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
     const m = data as MovimientoCaja;
     avisar(`${tipo === "ingreso" ? "Ingreso I" : "Egreso E"}-${m.numero} registrado`);
     if (parametros.documentos_caja?.imprimir_comprobante !== false) {
-      imprimirHTML(htmlMovimiento(m, concepto.nombre, tercero?.nombre ?? null, personal[m.creado_por ?? ""]?.nombre ?? "", encabezadoDe(parametros)));
+      imprimirHTML(htmlMovimiento(m, concepto.nombre, tercero?.nombre ?? m.beneficiario ?? null, personal[m.creado_por ?? ""]?.nombre ?? "", encabezadoDe(parametros)));
     }
     setValor("");
     setDescripcion("");
     setPedidoId(null);
     setTercero(null);
+    setBeneficiario("");
+    setVerTercero(false);
   }
 
   return (
@@ -318,15 +325,39 @@ export function IngresosEgresos() {
                 ))}
               </Selector>
             )}
-            {(concepto.pide_tercero || esAbono) && (
-              <SelectorTercero
-                supabase={supabase}
-                valor={tercero}
-                alCambiar={setTercero}
-                etiqueta={esAbono ? "Cliente que abona" : tipo === "egreso" ? "A quién se le paga" : "Quién entrega"}
-                soloCredito={esAbono}
-              />
-            )}
+            {pideQuien &&
+              (verTercero || tercero ? (
+                <div>
+                  <SelectorTercero
+                    supabase={supabase}
+                    valor={tercero}
+                    alCambiar={setTercero}
+                    etiqueta={tipo === "egreso" ? "A quién se le paga" : "Quién entrega"}
+                  />
+                  <button
+                    className="mt-1 text-sm font-semibold text-oro-oscuro"
+                    onClick={() => {
+                      setTercero(null);
+                      setVerTercero(false);
+                    }}
+                  >
+                    Mejor escribirlo
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <Campo
+                    etiqueta={tipo === "egreso" ? "¿Qué se compra o a quién se le paga?" : "¿Quién entrega el dinero?"}
+                    placeholder={tipo === "egreso" ? "Ej. Hielo en la tienda de la esquina" : "Ej. Daniel, base adicional"}
+                    value={beneficiario}
+                    maxLength={120}
+                    onChange={(e) => setBeneficiario(e.target.value)}
+                  />
+                  <button className="mt-1 text-sm font-semibold text-oro-oscuro" onClick={() => setVerTercero(true)}>
+                    Elegir un proveedor o tercero guardado
+                  </button>
+                </div>
+              ))}
             {esAbono && saldo !== null && (
               <p className="rounded-xl bg-oro/10 p-3 text-sm">
                 Saldo pendiente <b>{cop(saldo)}</b>
@@ -375,84 +406,6 @@ export function IngresosEgresos() {
       <div className="lg:col-span-3">
         <h2 className="mb-2 text-sm font-bold uppercase tracking-widest text-humo">Documentos de este turno</h2>
         <ListaMovimientos movs={movs} conceptos={conceptos} terceros={terceros} />
-      </div>
-    </div>
-  );
-}
-
-export function Traslados() {
-  const { supabase } = usePersonal();
-  const { parametros, personal } = useDatosPOS();
-  const { movs, conceptos, terceros } = useDocumentos();
-  const [valor, setValor] = useState<number | "">("");
-  const [destino, setDestino] = useState("Caja fuerte");
-  const [bancos, setBancos] = useState<{ id: number; nombre: string; numero_cuenta: string | null }[]>([]);
-  const [bancoId, setBancoId] = useState<number | null>(null);
-  const [notas, setNotas] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const traslado = conceptos.find((c) => c.sistema === "traslado");
-  const lista = movs.filter((m) => m.concepto_id === traslado?.id);
-
-  useEffect(() => {
-    supabase
-      .from("bancos")
-      .select("*")
-      .eq("activo", true)
-      .then(({ data }) => setBancos((data as typeof bancos) ?? []));
-  }, [supabase]);
-
-  async function guardar() {
-    setEnviando(true);
-    const banco = bancos.find((b) => b.id === bancoId);
-    const { data, error } = await supabase.rpc("trasladar_efectivo", {
-      p_valor: valor,
-      p_destino: destino === "Banco" ? `banco ${banco?.nombre ?? ""}`.trim() : destino,
-      p_banco_id: destino === "Banco" ? bancoId : null,
-      p_notas: notas || null,
-    });
-    setEnviando(false);
-    if (error) return avisar(mensajeError(error), "error");
-    const m = data as MovimientoCaja;
-    avisar(`Traslado E-${m.numero} registrado`);
-    imprimirHTML(htmlMovimiento(m, "Traslado de efectivo", null, personal[m.creado_por ?? ""]?.nombre ?? "", encabezadoDe(parametros)));
-    setValor("");
-    setNotas("");
-  }
-
-  return (
-    <div className="grid gap-5 lg:grid-cols-5">
-      <Tarjeta className="lg:col-span-2">
-        <CampoValor etiqueta="Efectivo que sale de la caja" valor={valor} alCambiar={setValor} atajos={[100000, 200000, 500000, 1000000]} />
-        <p className="mb-2 mt-4 text-sm font-semibold">Destino</p>
-        <div className="grid grid-cols-2 gap-2">
-          {["Caja fuerte", "Banco"].map((d) => (
-            <button key={d} onClick={() => setDestino(d)} className={`rounded-xl py-2.5 font-semibold ${destino === d ? "bg-tinta text-white" : "bg-marmol"}`}>
-              {d}
-            </button>
-          ))}
-        </div>
-        {destino === "Banco" && (
-          <Selector className="mt-3" etiqueta="Cuenta" value={bancoId ?? ""} onChange={(e) => setBancoId(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Elige la cuenta</option>
-            {bancos.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.nombre} {b.numero_cuenta ?? ""}
-              </option>
-            ))}
-          </Selector>
-        )}
-        <Campo className="mt-3" etiqueta="Notas" value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Quién lo recibe" />
-        <Boton variante="primario" tamano="lg" className="mt-4 w-full" disabled={!valor || (destino === "Banco" && !bancoId)} cargando={enviando} onClick={guardar}>
-          Registrar traslado
-        </Boton>
-        <p className="mt-3 text-xs text-humo">
-          El traslado baja el efectivo esperado del cierre. Si existe una segunda caja, aquí se elegiría como destino.
-        </p>
-      </Tarjeta>
-      <div className="lg:col-span-3">
-        <h2 className="mb-2 text-sm font-bold uppercase tracking-widest text-humo">Traslados del turno</h2>
-        <ListaMovimientos movs={lista} conceptos={conceptos} terceros={terceros} />
-        {lista.length > 0 && <p className="mt-2 text-sm text-humo">Último {fechaHora(lista[0].created_at)}</p>}
       </div>
     </div>
   );

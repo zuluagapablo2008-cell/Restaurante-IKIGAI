@@ -28,7 +28,8 @@ con la opción "Agregar a la pantalla de inicio".
   agregan con un toque, entero o medio rollo
 - En Tu pedido siempre están los botones Agregar otro plato y Agregar bebida, que lleva
   directo a la sección de bebidas
-- Rollo entero o medio rollo, notas por plato y promociones con el precio rebajado
+- Rollo entero o medio rollo, notas por plato y promociones que se aplican solas:
+  porcentaje o lleva y paga menos como el 2x1, cobrando el más caro o el más barato
 - En computador el pedido se ve siempre en un panel a la derecha
 - Al pagar un domicilio se pide en orden: dirección, barrio, edificio o apartamento
   e indicaciones para el domiciliario. El barrio se escribe, no se elige de una lista,
@@ -85,15 +86,21 @@ con la opción "Agregar a la pantalla de inicio".
   pregunta del servicio voluntario y detalle de formas de pago
 
 **Caja: transacciones, tablas, parámetros e informes**
-- Transacciones: 18 cuadros. Con la caja cerrada solo se ve en negro la apertura y
-  lo demás queda en gris. Al abrir se invierte y al cerrar vuelve todo a gris
-- Ingresos y egresos con consecutivo, concepto, tercero y orden. El pago al
-  domiciliario sale ligado a su domicilio y la entrega de propinas muestra el reparto
-- Devoluciones con aprobación, reembolso en efectivo, otro medio o vale
-- Cotizaciones que se vuelven pedidos comerciales con anticipo, bonos y vales con
-  código, créditos de consumo con cartera y abonos, traslados a caja fuerte o banco
-- Cierre ciego con conteo por billetes y valor declarado por forma de pago, e
-  informe diario fiscal
+- Transacciones: solo lo de todos los días, en el orden en que se usa. Con la caja
+  cerrada solo se ve en negro la apertura
+- Ingresos y egresos con consecutivo y concepto. Basta escribir qué se compra o a
+  quién se le paga, sin crear un tercero. El pago al domiciliario sale ligado a su domicilio
+- Rappi y DiDi: se elige el producto y se escribe el precio que cobró la plataforma
+- Cotizaciones en Eventos, que se vuelven pedidos con anticipo. El anticipo se
+  descuenta solo al cobrar la orden
+- Factura electrónica a nombre del cliente con todos los datos que pide la DIAN:
+  documento, dígito de verificación, nombre o razón social, correo, teléfono,
+  dirección, ciudad y responsabilidad fiscal
+- Mesas nuevas desde la pantalla de Mesas
+- Cierre ciego con conteo por billetes y valor declarado por forma de pago
+- Informe diario con todo el día: facturas, ventas, promociones, propinas, formas de
+  pago, canales, cierre de caja, egresos y anulaciones. Los informes se imprimen en el
+  rollo de la caja y los del equipo son solo para administración
 - Tablas principales: terceros, formas de pago, denominaciones, impuestos,
   conceptos de caja, listas de precios y demás catálogos. Cada una dice si es
   propia del restaurante, general o fiscal
@@ -344,7 +351,6 @@ quedó pendiente de las últimas 12 horas. El papel por defecto es de 80 mm; par
   una cuenta nueva. Para los descuentos por número de pedidos conviene unirlas por el
   número de celular
 - Cuenta de Wompi para el pago en línea
-- Si Rappi y DiDi deben registrarse con el precio de la carta o con el precio de cada plataforma
 - Cómo elige el cliente los rollos y bebidas de los combos. Hoy se escribe en la nota
 - Seguridad de la app del dueño: verificación en dos pasos y alertas al celular
 - Facturación electrónica: NIT, razón social, responsabilidad fiscal, resolución real,

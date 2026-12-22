@@ -103,11 +103,18 @@ async function main() {
       if (r.error) continue;
       const pid = r.data as number;
       const items: Record<string, unknown>[] = [];
+      // En Rappi y DiDi caja escribe el precio que cobró la plataforma
+      const plataforma = mesa.tipo === "rappi" || mesa.tipo === "didi";
+      const precioPlat = (x: { precio: number; precio_medio?: number | null }, medio: boolean) => Math.round(((medio ? x.precio_medio ?? x.precio : x.precio) * 1.25) / 100) * 100;
       for (let i = 0; i < entre(1, 4); i++) {
         const p = azar(fuertes);
-        items.push({ producto_id: p.id, variante: p.precio_medio && Math.random() < 0.4 ? "medio" : "entero", cantidad: entre(1, 2) });
+        const medio = !!p.precio_medio && Math.random() < 0.4;
+        items.push({ producto_id: p.id, variante: medio ? "medio" : "entero", cantidad: entre(1, 2), ...(plataforma ? { precio: precioPlat(p, medio) } : {}) });
       }
-      if (Math.random() < 0.7) items.push({ producto_id: azar(bebidas).id, cantidad: entre(1, 3) });
+      if (Math.random() < 0.7) {
+        const b = azar(bebidas);
+        items.push({ producto_id: b.id, cantidad: entre(1, 3), ...(plataforma ? { precio: precioPlat(b, false) } : {}) });
+      }
       await rpc(mesero, "enviar_a_cocina", { p_pedido_id: pid, p_items: items });
       if (Math.random() < 0.08 && items.length > 1) {
         const its = (await mesero.from("pedido_items").select("id").eq("pedido_id", pid).limit(1)).data as { id: number }[];
@@ -145,13 +152,13 @@ async function main() {
       const id = await rpc(meseros[0], "abrir_pedido", { p_mesa_id: M("Mesa 3"), p_personas: 4 });
       await rpc(meseros[0], "enviar_a_cocina", { p_pedido_id: id, p_items: [{ producto_id: P("Combo Ikigai"), cantidad: 2 }] });
       const pc = (await caja.from("pedidos").select("subtotal").eq("id", id).single()).data as { subtotal: number };
-      await rpc(caja, "cobrar_pedido", { p_pedido_id: id, p_propina: 0, p_pagos: [{ metodo: "credito", monto: pc.subtotal }], p_tercero_id: TER("Oficina Vecina SAS") });
+      await rpc(caja, "cobrar_pedido", { p_pedido_id: id, p_propina: 0, p_pagos: [{ metodo: "transferencia", monto: pc.subtotal }], p_tercero_id: TER("Oficina Vecina SAS") });
       ajustes.push({ id, ini: dia(13), fin: dia(14) });
     }
   }
-  const ab = await rpc(caja, "registrar_movimiento", { p_concepto_id: C("abono_credito"), p_valor: 400000, p_forma_pago: "transferencia", p_tercero_id: TER("Oficina Vecina SAS"), p_descripcion: "Abono a la cuenta del mes" }) as { id: number };
-  movs.push({ id: ab.id, fecha: new Date(Date.now() - 5 * 86400000).toISOString() });
-  const bono = await rpc(caja, "emitir_bono", { p_tipo: "bono", p_valor: 100000, p_forma_pago: "tarjeta", p_beneficiario: "Valentina Gómez", p_notas: "Regalo de cumpleaños" }) as { id: number; codigo: string };
+  // Compra sin tercero: basta escribir qué se compró
+  const lib = await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Compra de insumos"), p_valor: 32000, p_beneficiario: "Plaza de mercado, limones y aguacates" }) as { id: number };
+  movs.push({ id: lib.id, fecha: new Date(Date.now() - 2 * 86400000).toISOString() });
 
   for (const a of ajustes) {
     await db.query("update public.pedidos set created_at = $2, cerrado_at = $3 where id = $1", [a.id, a.ini, a.fin]);
@@ -161,7 +168,6 @@ async function main() {
     await db.query("update public.solicitudes set created_at = $2, resuelto_at = $3 where pedido_id = $1", [a.id, a.ini, a.fin]);
   }
   for (const m of movs) await db.query("update public.movimientos_caja set created_at = $2 where id = $1", [m.id, m.fecha]);
-  await db.query("update public.bonos set created_at = now() - interval '12 days' where id = $1", [bono.id]);
   for (const [t, e, sal, auto] of turnos) {
     await db.query("insert into public.asistencias (trabajador_id, entrada_at, salida_at, salida_automatica) values ($1, $2, $3, $4)", [t, e, sal, auto]);
   }
@@ -228,18 +234,15 @@ async function main() {
     }
   }
   await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Gastos varios"), p_valor: 18000, p_descripcion: "Hielo y servilletas" });
-  // Una mesa pagó con el bono de regalo
-  {
-    const id = await rpc(laura, "abrir_pedido", { p_mesa_id: M("Mesa 5"), p_personas: 2 });
-    await rpc(laura, "enviar_a_cocina", { p_pedido_id: id, p_items: [{ producto_id: P("Tokyo roll"), cantidad: 1 }, { producto_id: P("Kibou roll"), cantidad: 1 }] });
-    const p = (await caja.from("pedidos").select("subtotal").eq("id", id).single()).data as { subtotal: number };
-    const usa = Math.min(100000, p.subtotal);
-    const pagos: Record<string, unknown>[] = [{ metodo: "bono", monto: usa, referencia: bono.codigo }];
-    if (p.subtotal > usa) pagos.push({ metodo: "efectivo", monto: p.subtotal - usa });
-    await rpc(caja, "cobrar_pedido", { p_pedido_id: id, p_propina: 0, p_pagos: pagos });
-  }
   const rp = await rpc(pedro, "abrir_pedido", { p_mesa_id: mesas.find((m) => m.tipo === "rappi")!.id, p_referencia: "4581", p_cliente_nombre: "Andrés" });
-  await rpc(pedro, "enviar_a_cocina", { p_pedido_id: rp, p_items: [{ producto_id: P("Dragon roll"), cantidad: 1 }, { producto_id: P("Camarones crispy"), cantidad: 1 }] });
+  await rpc(pedro, "enviar_a_cocina", { p_pedido_id: rp, p_items: [{ producto_id: P("Dragon roll"), cantidad: 1, precio: 52000 }, { producto_id: P("Camarones crispy"), cantidad: 1, precio: 31000 }] });
+
+  // Promoción de ejemplo: martes 2x1 en rollos, se cobra el más caro
+  await db.query(
+    `insert into public.promociones (nombre, descripcion, tipo, lleva, paga, cobra, solo_enteros, categoria_id, dias, activo)
+     select 'Martes 2x1 en rollos', 'Los martes: lleva 2 y paga 1 en rollos. Se cobra el más caro, solo rollos enteros.', 'nxm', 2, 1, 'mas_caro', true, c.id, array[2], true
+     from public.categorias c where c.nombre ilike 'Rollos%' order by c.orden limit 1`,
+  );
 
   const cli = crearCliente(motor);
   await cli.auth.signUp({ email: "camila@correo.com", password: "123456", options: { data: { nombre: "Camila", apellido: "Restrepo" } } });

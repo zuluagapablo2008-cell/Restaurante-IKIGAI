@@ -389,10 +389,81 @@ function PlatoCaja({
   );
 }
 
+type CanalPromo = "mesa" | "llevar" | "app";
+const CANALES_PROMO: [CanalPromo, string][] = [
+  ["mesa", "Salón"],
+  ["llevar", "Para llevar"],
+  ["app", "App"],
+];
+const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];
+const nombreDia = (d: number) => DIAS_SEMANA[d === 0 ? 7 : d];
+
+function listaDias(dias: number[] | null | undefined) {
+  if (!dias?.length || dias.length === 7) return "Todos los días";
+  const n = ORDEN_DIAS.filter((d) => dias.includes(d)).map((d) => nombreDia(d).toLowerCase());
+  return `Los ${n.length > 1 ? `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}` : n[0]}`;
+}
+
+// Productos a los que aplica, del más caro al más barato
+function productosDe(p: Partial<Promocion>, productos: Producto[]) {
+  return productos
+    .filter((x) => x.activo && (p.producto_id ? x.id === p.producto_id : p.categoria_id ? x.categoria_id === p.categoria_id : false))
+    .sort((a, b) => b.precio - a.precio);
+}
+
+// Ejemplo con productos reales de lo que paga el cliente
+function ejemploPromo(p: Partial<Promocion>, productos: Producto[]) {
+  const lista = productosDe(p, productos);
+  if (!lista.length) return null;
+  if (p.tipo === "porcentaje") {
+    const x = lista[0];
+    const pct = p.porcentaje ?? 0;
+    return `${x.nombre} de ${cop(x.precio)} queda en ${cop(precioConPromo(x.precio, pct))}.`;
+  }
+  const lleva = p.lleva ?? 2;
+  const paga = p.paga ?? 1;
+  // Productos de precios distintos para que se vea cuál sale gratis
+  const distintos = lista.filter((x, i) => i === 0 || x.precio !== lista[i - 1].precio);
+  const elegidos = Array.from({ length: lleva }, (_, i) => distintos[Math.round((i * (distintos.length - 1)) / Math.max(1, lleva - 1))] ?? lista[0]);
+  const orden = [...elegidos].sort((a, b) => (p.cobra === "mas_barato" ? a.precio - b.precio : b.precio - a.precio));
+  const cobrados = orden.slice(0, paga);
+  const gratis = orden.slice(paga);
+  const total = elegidos.reduce((s, x) => s + x.precio, 0);
+  const pagaValor = cobrados.reduce((s, x) => s + x.precio, 0);
+  return `Si piden ${elegidos.map((x) => `${x.nombre} de ${cop(x.precio)}`).join(" y ")}, se cobra ${cobrados.map((x) => cop(x.precio)).join(" más ")} y sale gratis ${gratis
+    .map((x) => x.nombre)
+    .join(" y ")}. Paga ${cop(pagaValor)} en vez de ${cop(total)}.`;
+}
+
+function describirPromo(p: Partial<Promocion>, categorias: Categoria[], productos: Producto[]) {
+  const cat = categorias.find((c) => c.id === p.categoria_id)?.nombre;
+  const destino = p.producto_id ? productos.find((x) => x.id === p.producto_id)?.nombre ?? "un producto" : cat ? `toda la categoría ${cat}` : "la categoría que elijas";
+  const n = p.paga ?? 1;
+  const cobra = p.cobra === "mas_barato" ? (n > 1 ? `Se cobran los ${n} más baratos` : "Se cobra el más barato") : n > 1 ? `Se cobran los ${n} más caros` : "Se cobra el más caro";
+  const que =
+    p.tipo === "nxm"
+      ? `lleva ${p.lleva} y paga ${p.paga} en ${destino}. ${cobra}${p.solo_enteros ? ", solo rollos enteros" : ""}`
+      : `${p.porcentaje}% de descuento en ${destino}`;
+  const horas = p.hora_inicio ? ` de ${p.hora_inicio.slice(0, 5)} a ${p.hora_fin?.slice(0, 5) || "cierre"}` : "";
+  const canales = (p.canales?.length ? p.canales : CANALES_PROMO.map(([c]) => c)).map((c) => CANALES_PROMO.find(([k]) => k === c)?.[1].toLowerCase()).join(", ");
+  return `${listaDias(p.dias)}${horas}: ${que}. En ${canales}.`;
+}
+
+function nombreSugerido(p: Partial<Promocion>, categorias: Categoria[], productos: Producto[]) {
+  const destino = p.producto_id ? productos.find((x) => x.id === p.producto_id)?.nombre : categorias.find((c) => c.id === p.categoria_id)?.nombre;
+  const dias = p.dias?.length && p.dias.length < 7 ? `${ORDEN_DIAS.filter((d) => p.dias!.includes(d)).map(nombreDia).join(" y ")} ` : "";
+  const oferta = p.tipo === "nxm" ? `${p.lleva}x${p.paga}` : `${p.porcentaje ?? ""}%`;
+  return `${dias}${oferta}${destino ? ` en ${destino.toLowerCase()}` : ""}`.trim();
+}
+
+const NUEVA: Partial<Promocion> = { tipo: "nxm", lleva: 2, paga: 1, cobra: "mas_caro", solo_enteros: true, porcentaje: 10, dias: [], canales: ["mesa", "llevar", "app"] };
+
 function Promociones({ categorias, productos }: { categorias: Categoria[]; productos: Producto[] }) {
   const { supabase } = usePersonal();
   const [promos, setPromos] = useState<Promocion[]>([]);
   const [nueva, setNueva] = useState<Partial<Promocion> | null>(null);
+  const [nombreTocado, setNombreTocado] = useState(false);
+  const [guardando, setGuardando] = useState(false);
 
   const cargar = useCallback(async () => {
     const { data } = await supabase.from("promociones").select("*").order("id", { ascending: false });
@@ -403,46 +474,81 @@ function Promociones({ categorias, productos }: { categorias: Categoria[]; produ
     cargar();
   }, [cargar]);
 
+  function cambiar(c: Partial<Promocion>) {
+    setNueva((n) => {
+      const x = { ...n, ...c };
+      return nombreTocado ? x : { ...x, nombre: nombreSugerido(x, categorias, productos) };
+    });
+  }
+
+  function abrir(p?: Promocion) {
+    setNombreTocado(!!p);
+    setNueva(p ? { ...p, dias: p.dias ?? [], canales: p.canales ?? ["mesa", "llevar", "app"] } : { ...NUEVA });
+  }
+
+  const errores = (() => {
+    if (!nueva) return [];
+    const e: string[] = [];
+    if (!nueva.categoria_id && !nueva.producto_id) e.push("elige en qué productos aplica");
+    if (nueva.tipo === "nxm" && !(nueva.lleva && nueva.paga && nueva.lleva >= 2 && nueva.paga >= 1 && nueva.paga < nueva.lleva)) e.push("el cliente debe pagar menos de lo que lleva");
+    if (nueva.tipo === "porcentaje" && !(nueva.porcentaje && nueva.porcentaje >= 1 && nueva.porcentaje <= 100)) e.push("el porcentaje va de 1 a 100");
+    if (!nueva.canales?.length) e.push("marca al menos un canal");
+    if (!nueva.nombre?.trim()) e.push("ponle un nombre");
+    return e;
+  })();
+
   async function guardar() {
-    if (!nueva?.nombre || !nueva.porcentaje || (!nueva.producto_id && !nueva.categoria_id)) {
-      return avisar("Completa el nombre, el porcentaje y a qué aplica", "error");
-    }
-    const { error } = await supabase.from("promociones").insert({
-      nombre: nueva.nombre,
-      descripcion: nueva.descripcion || null,
-      porcentaje: nueva.porcentaje,
+    if (!nueva || errores.length) return;
+    setGuardando(true);
+    const esNxm = nueva.tipo === "nxm";
+    const datos = {
+      nombre: nueva.nombre!.trim(),
+      descripcion: describirPromo(nueva, categorias, productos),
+      tipo: nueva.tipo,
+      porcentaje: esNxm ? null : nueva.porcentaje,
+      lleva: esNxm ? nueva.lleva : null,
+      paga: esNxm ? nueva.paga : null,
+      cobra: nueva.cobra ?? "mas_caro",
+      solo_enteros: esNxm ? !!nueva.solo_enteros : false,
       producto_id: nueva.producto_id || null,
-      categoria_id: nueva.producto_id ? null : nueva.categoria_id || null,
-      dias: nueva.dias?.length ? nueva.dias : null,
+      categoria_id: nueva.producto_id ? productos.find((x) => x.id === nueva.producto_id)?.categoria_id ?? null : nueva.categoria_id || null,
+      dias: nueva.dias?.length && nueva.dias.length < 7 ? nueva.dias : null,
       hora_inicio: nueva.hora_inicio || null,
       hora_fin: nueva.hora_fin || null,
       desde: nueva.desde || null,
       hasta: nueva.hasta || null,
-      solo_app: !!nueva.solo_app,
-    });
+      canales: nueva.canales?.length === 3 ? null : nueva.canales,
+      solo_app: false,
+    };
+    const { error } = nueva.id ? await supabase.from("promociones").update(datos).eq("id", nueva.id) : await supabase.from("promociones").insert(datos);
+    setGuardando(false);
     if (error) return avisar(mensajeError(error), "error");
-    avisar("Promoción creada");
+    avisar(nueva.id ? "Promoción actualizada" : "Promoción creada");
     setNueva(null);
     cargar();
   }
 
-  const destino = (p: Promocion) =>
-    p.producto_id ? productos.find((x) => x.id === p.producto_id)?.nombre : `Toda la categoría ${categorias.find((c) => c.id === p.categoria_id)?.nombre}`;
+  const ejemplo = nueva ? ejemploPromo(nueva, productos) : null;
+  const chip = (activo: boolean) => `rounded-xl px-3 py-2 text-sm font-semibold transition ${activo ? "bg-tinta text-white" : "bg-marmol hover:bg-arena"}`;
 
   return (
     <div>
-      <Boton variante="oro" className="mb-4" onClick={() => setNueva({ porcentaje: 10, dias: [] })}>
+      <Boton variante="oro" className="mb-4" onClick={() => abrir()}>
         + Nueva promoción
       </Boton>
+      <p className="mb-4 max-w-2xl text-sm text-humo">
+        Las promociones se aplican solas en la cuenta. El mesero solo agrega los productos y la caja ve la línea de la promoción con lo que se descontó.
+      </p>
       <div className="grid gap-3 md:grid-cols-2">
         {promos.map((p) => (
           <div key={p.id} className={`rounded-2xl border border-arena bg-white p-4 ${!p.activo ? "opacity-50" : ""}`}>
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="font-bold">{p.nombre}</p>
-                <p className="text-sm text-humo">
-                  {p.porcentaje}% en {destino(p)}
-                </p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="rounded-lg bg-ok px-2 py-0.5 text-sm font-bold text-white">{p.tipo === "nxm" ? `${p.lleva}x${p.paga}` : `-${p.porcentaje}%`}</span>
+                  <p className="truncate font-bold">{p.nombre}</p>
+                </div>
+                <p className="mt-1 text-sm text-humo">{describirPromo(p, categorias, productos)}</p>
               </div>
               <Interruptor
                 activo={p.activo}
@@ -452,83 +558,175 @@ function Promociones({ categorias, productos }: { categorias: Categoria[]; produ
                 }}
               />
             </div>
-            <div className="mt-2 flex flex-wrap gap-1">
-              {p.dias?.length ? <Insignia>{p.dias.map((d) => DIAS_SEMANA[d === 0 ? 7 : d].slice(0, 3)).join(" ")}</Insignia> : <Insignia>Todos los días</Insignia>}
-              {p.hora_inicio && <Insignia>{`${p.hora_inicio.slice(0, 5)} a ${p.hora_fin?.slice(0, 5) ?? ""}`}</Insignia>}
+            <div className="mt-2 flex flex-wrap items-center gap-1">
               {p.desde && <Insignia>{`Desde ${p.desde}`}</Insignia>}
               {p.hasta && <Insignia>{`Hasta ${p.hasta}`}</Insignia>}
-              {p.solo_app && <Insignia color="oro">Solo app</Insignia>}
+              <button className="ml-auto text-sm font-semibold text-oro-oscuro" onClick={() => abrir(p)}>
+                Editar
+              </button>
             </div>
           </div>
         ))}
         {!promos.length && <p className="text-sm text-humo">No hay promociones todavía.</p>}
       </div>
 
-      <Modal abierto={!!nueva} alCerrar={() => setNueva(null)} titulo="Nueva promoción">
+      <Modal abierto={!!nueva} alCerrar={() => setNueva(null)} titulo={nueva?.id ? "Editar promoción" : "Nueva promoción"}>
         {nueva && (
-          <div className="space-y-3">
-            <Campo etiqueta="Nombre" placeholder="Martes de rollos" value={nueva.nombre ?? ""} onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })} />
-            <Campo
-              etiqueta="Porcentaje de descuento"
-              type="number"
-              min={1}
-              max={100}
-              value={nueva.porcentaje ?? ""}
-              onChange={(e) => setNueva({ ...nueva, porcentaje: Number(e.target.value) })}
-            />
-            <Selector
-              etiqueta="Aplica a la categoría"
-              value={nueva.categoria_id ?? ""}
-              onChange={(e) => setNueva({ ...nueva, categoria_id: Number(e.target.value) || null, producto_id: null })}
-            >
-              <option value="">Elegir</option>
-              {categorias.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre}
-                </option>
-              ))}
-            </Selector>
-            <Selector
-              etiqueta="O solo a un producto"
-              value={nueva.producto_id ?? ""}
-              onChange={(e) => setNueva({ ...nueva, producto_id: Number(e.target.value) || null })}
-            >
-              <option value="">Toda la categoría</option>
-              {productos
-                .filter((p) => !nueva.categoria_id || p.categoria_id === nueva.categoria_id)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre}
+          <div className="space-y-5">
+            <section>
+              <p className="mb-2 text-sm font-bold">1. ¿Qué tipo de promoción?</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["nxm", "Lleva y paga menos", "2x1, 3x2 y parecidas"],
+                    ["porcentaje", "Descuento en porcentaje", "Ej. 20% menos"],
+                  ] as const
+                ).map(([t, titulo, texto]) => (
+                  <button
+                    key={t}
+                    onClick={() => cambiar({ tipo: t })}
+                    className={`rounded-2xl border-2 p-3 text-left transition ${nueva.tipo === t ? "border-oro bg-oro/10" : "border-arena hover:border-oro"}`}
+                  >
+                    <span className="block font-bold">{titulo}</span>
+                    <span className="text-xs text-humo">{texto}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {nueva.tipo === "nxm" ? (
+              <section className="space-y-3">
+                <p className="text-sm font-bold">2. ¿Cuántos lleva y cuántos paga?</p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    [2, 1],
+                    [3, 2],
+                    [4, 3],
+                  ].map(([l, pg]) => (
+                    <button key={l} className={chip(nueva.lleva === l && nueva.paga === pg)} onClick={() => cambiar({ lleva: l, paga: pg })}>
+                      {l}x{pg}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Campo etiqueta="Lleva" type="number" min={2} max={10} value={nueva.lleva ?? ""} onChange={(e) => cambiar({ lleva: Number(e.target.value) || null })} />
+                  <Campo etiqueta="Paga" type="number" min={1} max={9} value={nueva.paga ?? ""} onChange={(e) => cambiar({ paga: Number(e.target.value) || null })} />
+                </div>
+                <p className="text-sm font-bold">¿Cuál se cobra cuando los productos tienen distinto precio?</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ["mas_caro", "El más caro", "Recomendado. Sale gratis el más barato"],
+                      ["mas_barato", "El más barato", "Sale gratis el más caro"],
+                    ] as const
+                  ).map(([c, titulo, texto]) => (
+                    <button
+                      key={c}
+                      onClick={() => cambiar({ cobra: c })}
+                      className={`rounded-2xl border-2 p-3 text-left transition ${nueva.cobra === c ? "border-oro bg-oro/10" : "border-arena hover:border-oro"}`}
+                    >
+                      <span className="block font-bold">{titulo}</span>
+                      <span className="text-xs text-humo">{texto}</span>
+                    </button>
+                  ))}
+                </div>
+                <Interruptor activo={!!nueva.solo_enteros} alCambiar={(v) => cambiar({ solo_enteros: v })} etiqueta="Solo rollos enteros, los medios rollos no cuentan" />
+              </section>
+            ) : (
+              <section className="space-y-2">
+                <p className="text-sm font-bold">2. ¿Cuánto descuento?</p>
+                <div className="flex flex-wrap gap-2">
+                  {[10, 15, 20, 30, 50].map((v) => (
+                    <button key={v} className={chip(nueva.porcentaje === v)} onClick={() => cambiar({ porcentaje: v })}>
+                      {v}%
+                    </button>
+                  ))}
+                </div>
+                <Campo etiqueta="Otro porcentaje" type="number" min={1} max={100} value={nueva.porcentaje ?? ""} onChange={(e) => cambiar({ porcentaje: Number(e.target.value) || null })} />
+              </section>
+            )}
+
+            <section className="space-y-3">
+              <p className="text-sm font-bold">3. ¿En qué productos?</p>
+              <Selector etiqueta="Categoría" value={nueva.categoria_id ?? ""} onChange={(e) => cambiar({ categoria_id: Number(e.target.value) || null, producto_id: null })}>
+                <option value="">Elegir</option>
+                {categorias.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre}
                   </option>
                 ))}
-            </Selector>
-            <div>
-              <span className="mb-1 block text-sm font-medium text-humo">Días. Ninguno marcado es todos los días</span>
-              <div className="flex flex-wrap gap-1">
-                {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-                  const activo = nueva.dias?.includes(d);
+              </Selector>
+              <Selector etiqueta="Solo un producto de esa categoría" value={nueva.producto_id ?? ""} onChange={(e) => cambiar({ producto_id: Number(e.target.value) || null })}>
+                <option value="">Toda la categoría</option>
+                {productos
+                  .filter((p) => !nueva.categoria_id || p.categoria_id === nueva.categoria_id)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre}
+                    </option>
+                  ))}
+              </Selector>
+              {nueva.tipo === "nxm" && !nueva.producto_id && nueva.categoria_id && (
+                <p className="text-xs text-humo">Se pueden mezclar platos de la categoría. Por ejemplo un Dragon roll con un California.</p>
+              )}
+            </section>
+
+            <section className="space-y-3">
+              <p className="text-sm font-bold">4. ¿Cuándo?</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button className={chip(!nueva.dias?.length)} onClick={() => cambiar({ dias: [] })}>
+                  Todos los días
+                </button>
+                {ORDEN_DIAS.map((d) => {
+                  const activo = !!nueva.dias?.includes(d);
                   return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setNueva({ ...nueva, dias: activo ? nueva.dias!.filter((x) => x !== d) : [...(nueva.dias ?? []), d] })}
-                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${activo ? "bg-tinta text-white" : "bg-marmol"}`}
-                    >
-                      {DIAS_SEMANA[d === 0 ? 7 : d].slice(0, 3)}
+                    <button key={d} className={chip(activo)} onClick={() => cambiar({ dias: activo ? nueva.dias!.filter((x) => x !== d) : [...(nueva.dias ?? []), d] })}>
+                      {nombreDia(d).slice(0, 3)}
                     </button>
                   );
                 })}
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Campo etiqueta="Desde la hora, opcional" type="time" value={nueva.hora_inicio ?? ""} onChange={(e) => cambiar({ hora_inicio: e.target.value })} />
+                <Campo etiqueta="Hasta la hora, opcional" type="time" value={nueva.hora_fin ?? ""} onChange={(e) => cambiar({ hora_fin: e.target.value })} />
+                <Campo etiqueta="Empieza el día, opcional" type="date" value={nueva.desde ?? ""} onChange={(e) => cambiar({ desde: e.target.value })} />
+                <Campo etiqueta="Termina el día, opcional" type="date" value={nueva.hasta ?? ""} onChange={(e) => cambiar({ hasta: e.target.value })} />
+              </div>
+            </section>
+
+            <section className="space-y-2">
+              <p className="text-sm font-bold">5. ¿Dónde aplica?</p>
+              <div className="flex flex-wrap gap-1.5">
+                {CANALES_PROMO.map(([c, t]) => {
+                  const activo = !!nueva.canales?.includes(c);
+                  return (
+                    <button key={c} className={chip(activo)} onClick={() => cambiar({ canales: activo ? nueva.canales!.filter((x) => x !== c) : [...(nueva.canales ?? []), c] })}>
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-humo">Rappi y DiDi nunca llevan promoción porque el precio lo pone la plataforma.</p>
+            </section>
+
+            <Campo
+              etiqueta="Nombre que sale en la cuenta"
+              value={nueva.nombre ?? ""}
+              onChange={(e) => {
+                setNombreTocado(true);
+                setNueva({ ...nueva, nombre: e.target.value });
+              }}
+            />
+
+            <div className="rounded-2xl bg-tinta p-4 text-white">
+              <p className="text-xs font-bold uppercase tracking-widest text-oro">Así queda</p>
+              <p className="mt-1 font-semibold">{describirPromo(nueva, categorias, productos)}</p>
+              {ejemplo && <p className="mt-2 text-sm text-white/80">Ejemplo: {ejemplo}</p>}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Campo etiqueta="Desde la hora" type="time" value={nueva.hora_inicio ?? ""} onChange={(e) => setNueva({ ...nueva, hora_inicio: e.target.value })} />
-              <Campo etiqueta="Hasta la hora" type="time" value={nueva.hora_fin ?? ""} onChange={(e) => setNueva({ ...nueva, hora_fin: e.target.value })} />
-              <Campo etiqueta="Desde la fecha" type="date" value={nueva.desde ?? ""} onChange={(e) => setNueva({ ...nueva, desde: e.target.value })} />
-              <Campo etiqueta="Hasta la fecha" type="date" value={nueva.hasta ?? ""} onChange={(e) => setNueva({ ...nueva, hasta: e.target.value })} />
-            </div>
-            <Interruptor activo={!!nueva.solo_app} alCambiar={(v) => setNueva({ ...nueva, solo_app: v })} etiqueta="Solo para pedidos de la app" />
-            <Boton variante="oro" tamano="lg" className="w-full" onClick={guardar}>
-              Crear promoción
+
+            {errores.length > 0 && <p className="text-sm text-alerta">Falta: {errores.join(", ")}.</p>}
+            <Boton variante="oro" tamano="lg" className="w-full" disabled={errores.length > 0} cargando={guardando} onClick={guardar}>
+              {nueva.id ? "Guardar cambios" : "Crear promoción"}
             </Boton>
           </div>
         )}

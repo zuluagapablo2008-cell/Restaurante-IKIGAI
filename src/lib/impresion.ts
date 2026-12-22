@@ -45,6 +45,17 @@ function documento(cuerpo: string) {
 </style></head><body>${cuerpo}</body></html>`;
 }
 
+// La promoción y el descuento manual salen en líneas aparte
+function lineasDescuento(p: Pedido) {
+  if (!p.descuento) return "";
+  const promo = Math.min(p.descuento_promo ?? 0, p.descuento);
+  const manual = p.descuento - promo;
+  return (
+    (promo ? `<tr><td>Promoción ${esc(p.promo_detalle ?? "")}</td><td class="n">-${cop(promo)}</td></tr>` : "") +
+    (manual ? `<tr><td>Descuento</td><td class="n">-${cop(manual)}</td></tr>` : "")
+  );
+}
+
 function destino(d: Comanda["detalle"]) {
   if (d.canal === "mesa") return d.mesa ?? "Mesa";
   if (d.canal === "app") return d.tipo_entrega === "domicilio" ? "DOMICILIO APP" : "RECOGER APP";
@@ -151,7 +162,7 @@ export function htmlPrecuenta(p: Pedido, items: PedidoItem[], mesa: string, prop
     <div class="linea"></div>
     <table>
       <tr><td>Valor bruto</td><td class="n">${cop(p.subtotal)}</td></tr>
-      ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
+      ${lineasDescuento(p)}
       ${p.costo_domicilio ? `<tr><td>Domicilio</td><td class="n">${cop(p.costo_domicilio)}</td></tr>` : ""}
       <tr><td class="b">Total factura</td><td class="n b">${cop(base + p.costo_domicilio)}</td></tr>
       <tr><td>Propina sugerida ${propinaSugerida}%</td><td class="n">${cop(propina)}</td></tr>
@@ -216,7 +227,7 @@ export function htmlRecibo(
     <div class="linea"></div>
     <table>
       <tr><td>Valor bruto</td><td class="n">${cop(p.subtotal)}</td></tr>
-      ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
+      ${lineasDescuento(p)}
       ${p.costo_domicilio ? `<tr><td>Domicilio</td><td class="n">${cop(p.costo_domicilio)}</td></tr>` : ""}
       <tr><td>Total factura</td><td class="n">${cop(p.subtotal - p.descuento + p.costo_domicilio)}</td></tr>
       ${p.propina ? `<tr><td>Propina voluntaria</td><td class="n">${cop(p.propina)}</td></tr>` : ""}
@@ -270,7 +281,7 @@ export function htmlFactura(
     <div class="linea"></div>
     <table>
       <tr><td>Subtotal</td><td class="n">${cop(p.subtotal)}</td></tr>
-      ${p.descuento ? `<tr><td>Descuento</td><td class="n">-${cop(p.descuento)}</td></tr>` : ""}
+      ${lineasDescuento(p)}
       ${p.tipo_entrega === "domicilio" ? `<tr><td>Domicilio${km}</td><td class="n">${cop(domicilioBase)}</td></tr>` : ""}
       ${p.recargo_lluvia ? `<tr><td>Bono por lluvia</td><td class="n">${cop(p.recargo_lluvia)}</td></tr>` : ""}
       ${p.propina ? `<tr><td>Propina</td><td class="n">${cop(p.propina)}</td></tr>` : ""}
@@ -406,6 +417,64 @@ function cabecera(e?: Encabezado) {
     ${e?.ciudad ? `<div class="c">${esc(e.ciudad)}</div>` : ""}
     ${e?.regimen ? `<div class="c">${esc(e.regimen)}</div>` : ""}
     ${e?.texto_encabezado ? `<div class="c">${esc(e.texto_encabezado)}</div>` : ""}`;
+}
+
+// Cualquier informe en el rollo de la impresora de caja, vertical y angosto.
+// Con pocas columnas sale como tabla. Con muchas, cada fila sale como un
+// bloque con una línea por dato. Si trae sección, se agrupa por sección
+export interface InformeRollo {
+  titulo: string;
+  lineas: string[];
+  columnas: { clave: string; etiqueta: string; numero: boolean }[];
+  filas: { celdas: Record<string, string>; resaltar?: boolean }[];
+  totales?: Record<string, string> | null;
+}
+
+export function htmlInformeRollo(d: InformeRollo, e?: Encabezado) {
+  const cols = d.columnas;
+  const cab = `${cabecera(e)}
+    <div class="linea"></div>
+    <div class="c b">${esc(d.titulo.toUpperCase())}</div>
+    ${d.lineas.map((l) => `<div class="c">${esc(l)}</div>`).join("")}
+    <div class="linea"></div>`;
+  let cuerpo = "";
+  const conSeccion = cols[0]?.clave === "seccion";
+  if (conSeccion) {
+    let actual = "";
+    const resto = cols.slice(1);
+    for (const f of d.filas) {
+      const sec = f.celdas.seccion ?? "";
+      if (sec !== actual) {
+        cuerpo += `${actual ? "</table>" : ""}<div class="b" style="margin-top:6px">${esc(sec.toUpperCase())}</div><table>`;
+        actual = sec;
+      }
+      const [principal, ...valores] = resto;
+      const derecha = valores.map((c) => f.celdas[c.clave]).filter(Boolean).join(" · ");
+      cuerpo += `<tr${f.resaltar ? ' class="b"' : ""}><td>${esc(f.celdas[principal.clave])}</td><td class="n">${esc(derecha)}</td></tr>`;
+    }
+    if (actual) cuerpo += "</table>";
+  } else if (cols.length <= 3) {
+    cuerpo = `<table><tr>${cols.map((c) => `<td class="b${c.numero ? " n" : ""}">${esc(c.etiqueta)}</td>`).join("")}</tr>
+      ${d.filas.map((f) => `<tr${f.resaltar ? ' class="b"' : ""}>${cols.map((c) => `<td${c.numero ? ' class="n"' : ""}>${esc(f.celdas[c.clave])}</td>`).join("")}</tr>`).join("")}
+      </table>`;
+  } else {
+    const [primera, ...resto] = cols;
+    cuerpo = d.filas
+      .map(
+        (f) => `<div class="b" style="margin-top:4px">${esc(f.celdas[primera.clave] || "")}</div><table>${resto
+          .filter((c) => f.celdas[c.clave])
+          .map((c) => `<tr><td>${esc(c.etiqueta)}</td><td class="n">${esc(f.celdas[c.clave])}</td></tr>`)
+          .join("")}</table><div class="linea"></div>`,
+      )
+      .join("");
+  }
+  const tot = d.totales
+    ? `<div class="linea"></div><div class="b">TOTALES</div><table>${cols
+        .filter((c) => d.totales![c.clave])
+        .map((c) => `<tr class="b"><td>${esc(c.etiqueta)}</td><td class="n">${esc(d.totales![c.clave])}</td></tr>`)
+        .join("")}</table>`
+    : "";
+  return documento(`${cab}${cuerpo}${tot}<br><div class="c">${d.filas.length} filas</div>`);
 }
 
 export function htmlMovimiento(

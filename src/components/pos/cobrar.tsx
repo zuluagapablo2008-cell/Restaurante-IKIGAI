@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { avisar } from "@/components/avisos";
 import { usePersonal } from "@/components/acceso-personal";
 import { useDatosPOS } from "@/components/pos/datos-pos";
-import { SelectorTercero } from "@/components/pos/menu-caja";
+import { faltanDatosFactura, SelectorTercero } from "@/components/pos/menu-caja";
 import { Boton, Modal } from "@/components/ui";
 import { cop, NOMBRE_METODO } from "@/lib/formato";
 import { encabezadoDe, htmlRecibo, imprimirHTML, type DatosImpresion } from "@/lib/impresion";
@@ -27,7 +27,7 @@ interface FilaPago {
   referencia: string;
 }
 
-const METODOS_SALON: MetodoPago[] = ["efectivo", "tarjeta", "qr", "transferencia", "nequi", "bono", "credito"];
+const METODOS_SALON: MetodoPago[] = ["efectivo", "tarjeta", "qr", "transferencia", "nequi"];
 
 function metodoInicial(p: Pedido): MetodoPago {
   if (p.canal === "rappi") return "rappi";
@@ -73,6 +73,8 @@ export function ModalCobrar({
   const [tercero, setTercero] = useState<Tercero | null>(null);
   const [verTercero, setVerTercero] = useState(false);
   const [bonos, setBonos] = useState<Record<string, Bono | null>>({});
+  // Anticipo que el cliente pagó al confirmar la cotización del evento
+  const [anticipo, setAnticipo] = useState<Bono | null>(null);
   // Factura electrónica de la venta: null mientras la DIAN responde
   const [fe, setFe] = useState<DatosFacturaElectronica | null>(null);
   const [esperandoDian, setEsperandoDian] = useState(false);
@@ -104,7 +106,32 @@ export function ModalCobrar({
     setVerTercero(false);
     const t = base + (modo === "sugerida" ? sugerida : 0);
     setPagos([{ metodo: metodo0, monto: t, referencia: "" }]);
+    setAnticipo(null);
   }, [abierto, canal, metodo0, base, sugerida]);
+
+  // Si la orden viene de una cotización con anticipo, se descuenta solo
+  useEffect(() => {
+    if (!abierto) return;
+    let vivo = true;
+    (async () => {
+      const { data: cot } = await supabase.from("cotizaciones_venta").select("bono_id").eq("pedido_id", pedido.id).not("bono_id", "is", null).maybeSingle();
+      const bonoId = (cot as { bono_id: number } | null)?.bono_id;
+      if (!bonoId) return;
+      const { data: b } = await supabase.from("bonos").select("*").eq("id", bonoId).maybeSingle();
+      const bono = b as Bono | null;
+      if (!vivo || !bono || bono.estado !== "activo" || bono.saldo <= 0) return;
+      setAnticipo(bono);
+      setBonos((x) => ({ ...x, [bono.codigo]: bono }));
+      setPagos((lista) => {
+        const t = lista.reduce((a, p) => a + p.monto, 0);
+        const usa = Math.min(bono.saldo, t);
+        return [{ metodo: "bono", monto: usa, referencia: bono.codigo }, ...(t > usa ? [{ metodo: metodo0, monto: t - usa, referencia: "" }] : [])];
+      });
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [abierto, supabase, pedido.id, metodo0]);
 
   // Si hay un solo pago, se ajusta solo al total cuando cambia la propina
   useEffect(() => {
@@ -126,12 +153,18 @@ export function ModalCobrar({
       if (pedido.canal === "app") lista.push("wompi");
       return lista;
     }
-    return activas.filter((f) => !f.canales?.length || f.canales.includes(pedido.canal)).map((f) => f.codigo);
-  }, [pedido.canal, formasPago]);
+    // El crédito de consumo se quitó y el bono solo sirve para el anticipo de una cotización
+    return activas
+      .filter((f) => !f.canales?.length || f.canales.includes(pedido.canal))
+      .filter((f) => f.codigo !== "credito" && (f.codigo !== "bono" || !!anticipo))
+      .map((f) => f.codigo);
+  }, [pedido.canal, formasPago, anticipo]);
   const nombreMetodo = (m: MetodoPago) => formasPago.find((f) => f.codigo === m)?.nombre ?? NOMBRE_METODO[m];
   const pideReferencia = (m: MetodoPago) => m === "bono" || m === "retencion" || !!formasPago.find((f) => f.codigo === m)?.pide_referencia;
   const usaCredito = pagos.some((p) => p.metodo === "credito" && p.monto > 0);
   const feActiva = parametros.facturacion_electronica?.activa === true;
+  // Factura a nombre del cliente: deben estar todos los datos que pide la DIAN
+  const faltanDatosCliente = !!tercero && !usaCredito && faltanDatosFactura(tercero).length > 0;
   const faltaReferencia = pagos.some((p) => p.monto > 0 && (p.metodo === "bono" || p.metodo === "retencion") && !p.referencia.trim());
   const bonoMalo = pagos.some((p) => {
     if (p.metodo !== "bono" || !p.referencia.trim()) return false;
@@ -370,12 +403,13 @@ export function ModalCobrar({
             supabase={supabase}
             valor={tercero}
             alCambiar={setTercero}
-            etiqueta={usaCredito ? "Cliente del crédito" : "Factura a nombre de"}
+            etiqueta={usaCredito ? "Cliente del crédito" : "Factura electrónica a nombre de"}
             soloCredito={usaCredito}
+            paraFactura={!usaCredito}
           />
         ) : (
           <button className="text-sm font-semibold text-oro-oscuro" onClick={() => setVerTercero(true)}>
-            + Factura a nombre de un cliente
+            + Factura electrónica a nombre del cliente
           </button>
         )}
       </div>
@@ -406,12 +440,13 @@ export function ModalCobrar({
         </div>
       )}
 
-      <Boton variante="ok" tamano="lg" className="mt-5 w-full" disabled={falta !== 0 || faltaReferencia || bonoMalo || (usaCredito && !tercero)}
+      <Boton variante="ok" tamano="lg" className="mt-5 w-full" disabled={falta !== 0 || faltaReferencia || bonoMalo || (usaCredito && !tercero) || faltanDatosCliente}
         cargando={enviando}
         onClick={cobrar}
       >
         Confirmar cobro de {cop(total)}
       </Boton>
+      {faltanDatosCliente && <p className="mt-2 text-center text-sm text-alerta">Completa los datos del cliente o quítalo para facturar a consumidor final.</p>}
     </Modal>
   );
 }

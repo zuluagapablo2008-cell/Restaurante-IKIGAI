@@ -33,6 +33,8 @@ export default function PaginaPedido() {
   const { supabase, perfil, puedeCobrar, esAdmin } = usePersonal();
   const { mesas, config, personal, parametros, recargar: recargarPOS } = useDatosPOS();
   const { categorias, productos, promos } = useCarta(supabase, "mesa");
+  // Promociones lleva N paga M de hoy para marcar los productos en la carta
+  const [nxm, setNxm] = useState<{ lleva: number; paga: number; producto_id: number | null; categoria_id: number | null }[]>([]);
   const ahora = useAhora();
 
   const [pedido, setPedido] = useState<Pedido | null>(null);
@@ -103,6 +105,17 @@ export default function PaginaPedido() {
       .then(({ data }) => setPreparaciones(((data as { nombre: string }[]) ?? []).map((x) => x.nombre)));
   }, [supabase]);
 
+  const canalPedido = pedido?.canal;
+  useEffect(() => {
+    if (!canalPedido || canalPedido === "rappi" || canalPedido === "didi") return;
+    supabase.rpc("promociones_nxm_vigentes", { p_canal: canalPedido }).then(({ data }) => setNxm((data as typeof nxm) ?? []));
+  }, [supabase, canalPedido]);
+  const ofertas = useMemo(() => {
+    const o: Record<number, string> = {};
+    for (const pr of nxm) for (const p of productos) if (pr.producto_id === p.id || (!pr.producto_id && pr.categoria_id === p.categoria_id)) o[p.id] = `${pr.lleva}x${pr.paga}`;
+    return o;
+  }, [nxm, productos]);
+
   const mesa = mesas.find((m) => m.id === pedido?.mesa_id);
   const destino = useMemo(() => {
     if (!pedido) return "";
@@ -132,7 +145,7 @@ export default function PaginaPedido() {
 
   function agregar(l: Omit<LineaBorrador, "clave">) {
     setBorrador((lista) => {
-      const igual = lista.find((x) => x.producto_id === l.producto_id && x.variante === l.variante && x.notas === l.notas);
+      const igual = lista.find((x) => x.producto_id === l.producto_id && x.variante === l.variante && x.notas === l.notas && x.precio === l.precio);
       if (igual) return lista.map((x) => (x === igual ? { ...x, cantidad: x.cantidad + l.cantidad } : x));
       return [...lista, { ...l, clave: `${Date.now()}-${Math.random()}` }];
     });
@@ -150,6 +163,7 @@ export default function PaginaPedido() {
         cantidad: l.cantidad,
         notas: l.notas || null,
         tiempo: l.tiempo ?? null,
+        ...(l.precioPlataforma ? { precio: l.precio } : {}),
       })),
     });
     setEnviando(false);
@@ -380,10 +394,16 @@ export default function PaginaPedido() {
             <span className="text-humo">Subtotal</span>
             <span>{cop(pedido.subtotal)}</span>
           </div>
-          {pedido.descuento > 0 && (
+          {(pedido.descuento_promo ?? 0) > 0 && (
+            <div className="flex justify-between text-ok">
+              <span>Promoción · {pedido.promo_detalle}</span>
+              <span>-{cop(pedido.descuento_promo ?? 0)}</span>
+            </div>
+          )}
+          {pedido.descuento - (pedido.descuento_promo ?? 0) > 0 && (
             <div className="flex justify-between text-ok">
               <span>Descuento · {pedido.descuento_motivo}</span>
-              <span>-{cop(pedido.descuento)}</span>
+              <span>-{cop(pedido.descuento - (pedido.descuento_promo ?? 0))}</span>
             </div>
           )}
           {pedido.costo_domicilio > 0 && (
@@ -499,7 +519,15 @@ export default function PaginaPedido() {
       <div className="flex min-h-0 flex-1">
         {abierto && (
           <div className={`min-w-0 flex-1 ${vista === "carta" ? "flex" : "hidden"} flex-col lg:flex`}>
-            <CartaPOS categorias={categorias} productos={productos} promos={promos} preparaciones={preparaciones} alAgregar={agregar} />
+            <CartaPOS
+              categorias={categorias}
+              productos={productos}
+              promos={pedido.canal === "rappi" || pedido.canal === "didi" ? {} : promos}
+              preparaciones={preparaciones}
+              alAgregar={agregar}
+              plataforma={pedido.canal === "rappi" || pedido.canal === "didi" ? NOMBRE_CANAL[pedido.canal] : undefined}
+              ofertas={ofertas}
+            />
           </div>
         )}
         <div

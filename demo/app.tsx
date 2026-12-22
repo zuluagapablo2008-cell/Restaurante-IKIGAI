@@ -229,7 +229,7 @@ function Demo() {
               <b>2. Caja.</b> En Domicilios aparece el pedido nuevo. Acéptalo y sale la comanda en la Impresora. Luego toca Marcar listo: se abre la factura para revisarla, corregirla e imprimirla sin cerrar el pedido. En Carta marca un plato agotado y míralo en la app del cliente.
             </li>
             <li>
-              <b>Caja, lo nuevo.</b> Transacciones muestra en negro lo que se puede usar y en gris lo que espera la apertura de caja. Prueba Ingresos y egresos ligado a una orden, Devoluciones, Bonos y Créditos. Informes trae 40 informes con fechas, filtros y gráfica. En Presencia cada quien marca entrada y salida para el reparto de propinas, la clave de Sofía es 1234. Documentos DIAN muestra la facturación electrónica simulada. Admin ve Tablas y Parámetros.
+              <b>Caja, lo nuevo.</b> Transacciones trae primero lo de todos los días. En Egresos basta escribir qué se compra o a quién se le paga. En Mesas abre la mesa de Rappi, toca un plato y escribe el precio que cobró Rappi. En Carta, Promociones, está el martes 2x1 en rollos que cobra el más caro. Al cobrar, Factura electrónica a nombre del cliente pide todos sus datos. Informes empieza con el Informe diario, que se imprime en el rollo de la caja. Cotizaciones ahora está en Eventos. La clave de Sofía en Presencia es 1234.
             </li>
             <li>
               <b>3. Mesero.</b> Solo ve las mesas. Abre una mesa libre, agrega platos y envíalos a cocina. Prueba Anular: queda esperando aprobación.

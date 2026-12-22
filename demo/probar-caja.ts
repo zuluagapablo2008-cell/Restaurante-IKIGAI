@@ -66,24 +66,27 @@ async function main() {
   console.log("egreso:", eg?.numero);
   await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Gastos varios"), p_valor: 250000 }, false);
   await rpc(caja, "trasladar_efectivo", { p_valor: 20000, p_destino: "Caja fuerte" });
-  // bono
-  const bono = await rpc(caja, "emitir_bono", { p_tipo: "bono", p_valor: 30000, p_forma_pago: "tarjeta", p_beneficiario: "Ana" });
+  // Bonos y créditos de consumo se quitaron de caja
   const p2 = await rpc(laura, "abrir_pedido", { p_mesa_id: mesas.filter((m) => m.tipo === "mesa")[1].id, p_personas: 1 });
   await rpc(laura, "enviar_a_cocina", { p_pedido_id: p2, p_items: [{ producto_id: prods[1].id, cantidad: 1 }] });
   const ped2 = (await caja.from("pedidos").select("*").eq("id", p2).single()).data as any;
-  const usoBono = Math.min(30000, ped2.subtotal);
-  const pagos2: any[] = [{ metodo: "bono", monto: usoBono, referencia: bono.codigo }];
-  if (ped2.subtotal > usoBono) pagos2.push({ metodo: "efectivo", monto: ped2.subtotal - usoBono });
-  await rpc(caja, "cobrar_pedido", { p_pedido_id: p2, p_propina: 0, p_pagos: pagos2 });
-  // crédito
-  const terR = await caja.from("terceros").insert({ documento: "900123", tipo_documento: "31", nombre: "Empresa Amiga", clases: ["Cliente"], cupo_credito: 500000 }).select().single(); if (terR.error) console.log("TER", terR.error); const ter = (await caja.from("terceros").select("*").eq("documento", "900123").single()).data as any; console.log("tercero", ter?.id, terR.data);
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: p2, p_propina: 0, p_pagos: [{ metodo: "bono", monto: ped2.subtotal, referencia: "X" }] }, false);
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: p2, p_propina: 0, p_pagos: [{ metodo: "efectivo", monto: ped2.subtotal }] });
+  // Factura a nombre de una empresa con sus datos completos
+  const terR = await caja.from("terceros").insert({ documento: "900123", tipo_documento: "31", dv: "4", tipo_persona: "juridica", nombre: "Empresa Amiga", clases: ["Cliente"], correo: "facturas@amiga.co", telefono: "3001234567", direccion: "Calle 10 # 40-20", ciudad: "Medellín", responsabilidad_fiscal: "O-13" }).select().single();
+  if (terR.error) { fallos++; console.log("TER", terR.error.message); }
+  const ter = terR.data as any;
   const p3 = await rpc(laura, "abrir_pedido", { p_mesa_id: mesas.filter((m) => m.tipo === "mesa")[2].id, p_personas: 1 });
   await rpc(laura, "enviar_a_cocina", { p_pedido_id: p3, p_items: [{ producto_id: prods[2].id, cantidad: 1 }] });
   const ped3 = (await caja.from("pedidos").select("*").eq("id", p3).single()).data as any;
-  await rpc(caja, "cobrar_pedido", { p_pedido_id: p3, p_propina: 0, p_pagos: [{ metodo: "credito", monto: ped3.subtotal }] }, false);
-  await rpc(caja, "cobrar_pedido", { p_pedido_id: p3, p_propina: 0, p_pagos: [{ metodo: "credito", monto: ped3.subtotal }], p_tercero_id: ter.id });
-  console.log("saldo crédito:", await rpc(caja, "saldo_credito", { p_tercero_id: ter.id }));
-  await rpc(caja, "registrar_movimiento", { p_concepto_id: C("abono_credito"), p_valor: 1000, p_tercero_id: ter.id });
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: p3, p_propina: 0, p_pagos: [{ metodo: "credito", monto: ped3.subtotal }], p_tercero_id: ter.id }, false);
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: p3, p_propina: 0, p_pagos: [{ metodo: "transferencia", monto: ped3.subtotal, referencia: "TR-1" }], p_tercero_id: ter.id });
+  await rpc(caja, "registrar_movimiento", { p_concepto_id: C("abono_credito"), p_valor: 1000, p_tercero_id: ter.id }, false);
+  // Egresos: basta con escribir qué se compra o a quién se le paga
+  await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Compra de insumos"), p_valor: 15000 }, false);
+  const egLibre = await rpc(caja, "registrar_movimiento", { p_concepto_id: C("Compra de insumos"), p_valor: 15000, p_beneficiario: "Plaza de mercado, limones y aguacates" });
+  console.log("egreso libre:", egLibre?.numero, egLibre?.beneficiario);
+  if (egLibre?.beneficiario !== "Plaza de mercado, limones y aguacates") { fallos++; console.log("FALLA egreso libre sin beneficiario"); }
   // resolución agotada
   const p4 = await rpc(laura, "abrir_pedido", { p_mesa_id: mesas.filter((m) => m.tipo === "mesa")[3].id, p_personas: 1 });
   await rpc(laura, "enviar_a_cocina", { p_pedido_id: p4, p_items: [{ producto_id: prods[2].id, cantidad: 1 }] });
@@ -113,8 +116,6 @@ async function main() {
   }
   await rpc(caja, "informe", { p_tipo: "perdidas_ganancias", p_desde: desde, p_hasta: hasta }, false);
   await rpc(laura, "informe", { p_tipo: "ventas_producto", p_desde: desde, p_hasta: hasta }, false);
-  const cartera = await admin.rpc("informe", { p_tipo: "cartera", p_desde: desde, p_hasta: hasta, p_filtros: { tercero_id: ter.id } });
-  console.log("cartera detalle", JSON.stringify(cartera.data));
   // internas bloqueadas
   await rpc(caja, "_insertar_movimiento", { p_sistema: "traslado", p_concepto_id: null, p_valor: 1, p_forma_pago: "efectivo", p_tercero_id: null, p_pedido_id: null, p_descripcion: "x" }, false);
   // DIAN: la cola y el envío simulado
@@ -184,7 +185,7 @@ async function main() {
   if (amplia.error) { fallos++; console.log("ampliar resolución", amplia.error.message); }
   const pedP = (await caja.from("pedidos").select("*").eq("id", pp).single()).data as any;
   await rpc(caja, "cobrar_pedido", { p_pedido_id: pp, p_propina: 10001, p_pagos: [{ metodo: "efectivo", monto: pedP.subtotal - pedP.descuento + 10001 }] });
-  const partesDe = async () => ((await rpc(caja, "informe", { p_tipo: "propinas_persona", p_desde: desde, p_hasta: hasta })) as any[]).filter((x) => x.orden === pp);
+  const partesDe = async () => ((await rpc(admin, "informe", { p_tipo: "propinas_persona", p_desde: desde, p_hasta: hasta })) as any[]).filter((x) => x.orden === pp);
   const modo = async (m: string) => { const r = await admin.from("parametros").update({ valores: { modo: m, minutos_minimos: 0 } }).eq("seccion", "propinas"); if (r.error) { fallos++; console.log("modo", r.error.message); } };
   let partes = await partesDe();
   const suma = (xs: any[]) => xs.reduce((a, x) => a + x.parte, 0);
@@ -317,6 +318,48 @@ async function main() {
   const pedD2 = (await caja.from("pedidos").select("revisar_direccion").eq("id", pd).single()).data as any;
   const msD = (await cli.from("mensajes").select("texto").eq("pedido_id", pd).order("id")).data as any[];
   if (pedD2.revisar_direccion || msD.length !== 2 || !msD[1].texto.includes("Prueba")) { fallos++; console.log("FALLA confirmar o rechazar", pedD2, msD); }
+  // Rappi: cada producto lleva el precio que cobró la plataforma
+  const mRappi = mesas.find((m) => m.tipo === "rappi").id;
+  const pr8 = await rpc(laura, "abrir_pedido", { p_mesa_id: mRappi, p_referencia: "R-77" });
+  await rpc(laura, "enviar_a_cocina", { p_pedido_id: pr8, p_items: [{ producto_id: prods[0].id, cantidad: 1 }] }, false);
+  await rpc(laura, "enviar_a_cocina", { p_pedido_id: pr8, p_items: [{ producto_id: prods[0].id, cantidad: 2, precio: 31500 }] });
+  const pedR = (await caja.from("pedidos").select("subtotal").eq("id", pr8).single()).data as any;
+  console.log("rappi con precio escrito:", pedR.subtotal);
+  if (pedR.subtotal !== 63000) { fallos++; console.log("FALLA precio de Rappi", pedR); }
+  // Promoción 2x1 en Rollos Ikigai: se cobra el más caro y sale sola en la cuenta
+  const catIk = (await caja.from("categorias").select("id").eq("nombre", "Rollos Ikigai").single()).data as any;
+  const rollos = (await caja.from("productos").select("*").eq("categoria_id", catIk.id).order("precio", { ascending: false })).data as any[];
+  await caja.from("promociones").insert({ nombre: "Martes de rollos 2x1", tipo: "nxm", lleva: 2, paga: 2, cobra: "mas_caro", categoria_id: catIk.id }).then((r) => { if (!r.error) { fallos++; console.log("DEBIÓ FALLAR promo mal armada"); } });
+  const promo = await caja.from("promociones").insert({ nombre: "Martes de rollos 2x1", tipo: "nxm", lleva: 2, paga: 1, cobra: "mas_caro", categoria_id: catIk.id }).select().single();
+  if (promo.error) { fallos++; console.log("FALLA crear promo", promo.error.message); }
+  const pp2 = await rpc(laura, "abrir_pedido", { p_mesa_id: mesas.filter((m) => m.tipo === "mesa")[6].id, p_personas: 2 });
+  await rpc(laura, "enviar_a_cocina", { p_pedido_id: pp2, p_items: [{ producto_id: rollos[0].id, cantidad: 1 }] });
+  let pedPr = (await caja.from("pedidos").select("*").eq("id", pp2).single()).data as any;
+  const sinPar = pedPr.descuento_promo;
+  await rpc(laura, "enviar_a_cocina", { p_pedido_id: pp2, p_items: [{ producto_id: rollos[2].id, cantidad: 1 }, { producto_id: rollos[1].id, cantidad: 1, variante: "medio" }] });
+  pedPr = (await caja.from("pedidos").select("*").eq("id", pp2).single()).data as any;
+  console.log("2x1:", sinPar, "->", pedPr.descuento_promo, pedPr.promo_detalle, "total", pedPr.total, "de", pedPr.subtotal);
+  if (sinPar !== 0 || pedPr.descuento_promo !== rollos[2].precio || pedPr.promo_detalle !== "Martes de rollos 2x1") { fallos++; console.log("FALLA 2x1 cobra el más caro"); }
+  // Un descuento manual se suma al de la promoción
+  const sd = await rpc(caja, "solicitar_descuento", { p_pedido_id: pp2, p_monto: 5000, p_motivo: "Cliente frecuente" });
+  pedPr = (await caja.from("pedidos").select("*").eq("id", pp2).single()).data as any;
+  console.log("promo más manual:", sd ? "aplicado" : "", pedPr.descuento, pedPr.descuento_promo);
+  if (pedPr.descuento !== rollos[2].precio + 5000 || pedPr.descuento_promo !== rollos[2].precio) { fallos++; console.log("FALLA descuento manual con promo"); }
+  await rpc(caja, "cobrar_pedido", { p_pedido_id: pp2, p_propina: 0, p_pagos: [{ metodo: "efectivo", monto: pedPr.total }] });
+  // Rappi no lleva promoción
+  await rpc(laura, "enviar_a_cocina", { p_pedido_id: pr8, p_items: [{ producto_id: rollos[0].id, cantidad: 2, precio: 50000 }] });
+  const pedR2 = (await caja.from("pedidos").select("descuento_promo").eq("id", pr8).single()).data as any;
+  if (pedR2.descuento_promo !== 0) { fallos++; console.log("FALLA Rappi con promo"); }
+  await admin.from("promociones").update({ activo: false }).eq("id", promo.data?.id ?? 0);
+  // Informe diario con todo el día y equipo solo para administración
+  const dia = await rpc(caja, "informe", { p_tipo: "cierre_dia", p_desde: desde, p_hasta: hasta, p_filtros: {} }) as any[];
+  const secciones = Array.from(new Set(dia.map((x) => x.seccion)));
+  console.log("informe diario:", secciones.join(", "), "|", dia.find((x) => x.concepto === "Facturas emitidas")?.cantidad, "facturas");
+  if (!["Facturas", "Ventas", "Formas de pago", "Canales", "Caja", "Egresos"].every((x) => secciones.includes(x))) { fallos++; console.log("FALLA informe diario", secciones); }
+  await rpc(caja, "informe", { p_tipo: "reparto_propinas", p_desde: desde, p_hasta: hasta, p_filtros: {} }, false);
+  await rpc(caja, "informe", { p_tipo: "asistencia", p_desde: desde, p_hasta: hasta, p_filtros: {} }, false);
+  const docsCaja = await rpc(caja, "informe", { p_tipo: "documentos_caja", p_desde: desde, p_hasta: hasta, p_filtros: {} }) as any[];
+  if (!docsCaja.some((x) => x.tercero === "Plaza de mercado, limones y aguacates")) { fallos++; console.log("FALLA documentos de caja sin el nombre libre"); }
   // El tope de egresos y el cierre ciego solo los cambia administración
   const dc = (await caja.from("parametros").select("valores").eq("seccion", "documentos_caja").single()).data as any;
   const subeTope = await caja.from("parametros").update({ valores: { ...dc.valores, tope_egreso_cajero: 9999999 } }).eq("seccion", "documentos_caja");

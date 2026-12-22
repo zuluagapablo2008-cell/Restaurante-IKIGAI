@@ -11,7 +11,7 @@ import { mensajeError } from "@/lib/supabase";
 
 export default function PaginaTransacciones() {
   const { supabase, puedeCobrar } = usePersonal();
-  const { caja, pedidos, mesas, personal, devolucionesPendientes, recargar } = useDatosPOS();
+  const { caja, pedidos, mesas, personal, recargar } = useDatosPOS();
   const router = useRouter();
   const [creando, setCreando] = useState(false);
   if (!puedeCobrar) return <SinPermiso />;
@@ -19,7 +19,6 @@ export default function PaginaTransacciones() {
   const abierta = !!caja;
   const sinCaja = "Requiere apertura de caja";
   const cuentas = pedidos.filter((p) => ["abierto", "listo", "en_camino"].includes(p.estado)).length;
-  const appPendientes = pedidos.filter((p) => p.estado === "pendiente").length;
 
   async function facturaRapida() {
     const llevar = mesas.find((m) => m.tipo === "llevar");
@@ -34,33 +33,26 @@ export default function PaginaTransacciones() {
 
   const T = (o: Omit<OpcionMenu, "activo" | "motivo">, activo = abierta): OpcionMenu => ({ ...o, activo, motivo: activo ? undefined : sinCaja });
 
+  const apertura: OpcionMenu = {
+    clave: "apertura",
+    titulo: "Apertura de caja",
+    texto: "Base inicial contada por billetes y monedas",
+    icono: "🔓",
+    href: "/pos/caja",
+    activo: !abierta,
+    motivo: "La caja ya está abierta",
+  };
+
+  // Primero lo que se usa todo el día. Con la caja cerrada la apertura va de primera
   const opciones: OpcionMenu[] = [
-    {
-      clave: "apertura",
-      titulo: "Apertura de caja",
-      texto: "Base inicial contada por billetes y monedas",
-      icono: "🔓",
-      href: "/pos/caja",
-      activo: !abierta,
-      motivo: "La caja ya está abierta",
-    },
+    ...(abierta ? [] : [apertura]),
     T({ clave: "facturar", titulo: "Facturar", texto: `${cuentas} cuenta${cuentas === 1 ? "" : "s"} por cobrar`, icono: "🧾", href: "/pos/transacciones/facturar" }),
     T({ clave: "rapida", titulo: "Factura rápida", texto: "Venta de mostrador sin mesa", icono: "⚡", alPulsar: creando ? undefined : facturaRapida }),
-    T({ clave: "documentos", titulo: "Documentos de caja", texto: "Ingresos y egresos de la caja", icono: "📂", href: "/pos/transacciones/documentos" }),
-    T({ clave: "ie", titulo: "Egresos e ingresos de caja", texto: "Pago a domiciliario, insumos, abonos", icono: "💵", href: "/pos/transacciones/ingresos-egresos" }),
+    T({ clave: "ie", titulo: "Egresos e ingresos de caja", texto: "Pago a domiciliario, compras, gastos", icono: "💵", href: "/pos/transacciones/ingresos-egresos" }),
     T({ clave: "ordenes", titulo: "Órdenes de servicio", texto: "Todas las órdenes del día", icono: "📋", href: "/pos/transacciones/ordenes" }),
-    T({ clave: "comerciales", titulo: "Pedidos comerciales", texto: "Eventos y encargos con fecha de entrega", icono: "📦", href: "/pos/transacciones/pedidos-comerciales" }),
-    T({ clave: "domicilios", titulo: "Domicilios", texto: appPendientes ? `${appPendientes} por aceptar` : "Pedidos de la app", icono: "🛵", href: "/pos/domicilios", insignia: appPendientes }),
-    T({ clave: "devoluciones", titulo: "Devoluciones", texto: "Productos devueltos con aprobación", icono: "↩️", href: "/pos/transacciones/devoluciones", insignia: devolucionesPendientes }),
-    T({ clave: "traslados", titulo: "Transferencia de efectivo", texto: "Sacar efectivo a caja fuerte o banco", icono: "🏦", href: "/pos/transacciones/traslados" }),
+    T({ clave: "documentos", titulo: "Documentos de caja", texto: "Reimprimir o anular ingresos y egresos", icono: "📂", href: "/pos/transacciones/documentos" }),
     T({ clave: "cierre", titulo: "Cierre de caja", texto: "Arqueo por billetes y formas de pago", icono: "🔒", href: "/pos/caja?cierre=1" }),
-    T({ clave: "cotizar", titulo: "Cotizar productos y servicios", texto: "Cotización imprimible para eventos", icono: "📝", href: "/pos/transacciones/cotizar" }),
-    T({ clave: "produccion", titulo: "Producción y descomposición", texto: "Preparaciones e inventario", icono: "🍣", href: "/pos/transacciones/produccion" }),
-    T({ clave: "mesas", titulo: "Mesas y barras", texto: "Mapa de mesas, barra y plataformas", icono: "🍽️", href: "/pos" }),
-    T({ clave: "vales", titulo: "Vales y consignaciones para consumo", texto: "Consumo pagado por adelantado", icono: "🎟️", href: "/pos/transacciones/vales" }),
-    T({ clave: "creditos", titulo: "Créditos de consumo", texto: "Cuentas por cobrar y abonos", icono: "🤝", href: "/pos/transacciones/creditos" }),
-    T({ clave: "bonos", titulo: "Bonos", texto: "Bonos de regalo con código", icono: "🎁", href: "/pos/transacciones/bonos" }),
-    T({ clave: "seriales", titulo: "Registro de seriales", texto: "Equipos o productos con serial", icono: "🔢", href: "/pos/transacciones/seriales" }),
+    ...(abierta ? [apertura] : []),
   ];
 
   return (

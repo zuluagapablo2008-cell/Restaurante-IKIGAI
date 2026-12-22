@@ -10,7 +10,7 @@ import { Encabezado, SinPermiso } from "@/components/pos/menu-caja";
 import { Boton, Cargando, Selector, Vacio } from "@/components/ui";
 import { descargarLibroInforme } from "@/lib/excel-informes";
 import { cop, desdeFechaISO, fechaHora, fechaISO, NOMBRE_CANAL, ZONA_HORARIA } from "@/lib/formato";
-import { imprimirHTML } from "@/lib/impresion";
+import { encabezadoDe, htmlInformeRollo, imprimirHTML } from "@/lib/impresion";
 import { INFORMES, type Columna, type DefInforme } from "@/lib/informes";
 import { mensajeError } from "@/lib/supabase";
 
@@ -67,7 +67,7 @@ export default function PaginaInforme() {
 
 function Informe({ def }: { def: DefInforme }) {
   const { supabase, perfil } = usePersonal();
-  const { personal, formasPago } = useDatosPOS();
+  const { personal, formasPago, parametros } = useDatosPOS();
   const [desde, setDesde] = useState(() => rangoPreset("hoy")[0]);
   const [hasta, setHasta] = useState(() => rangoPreset("hoy")[1]);
   const [filtros, setFiltros] = useState<Record<string, string>>({});
@@ -208,24 +208,26 @@ function Informe({ def }: { def: DefInforme }) {
     setExportando(false);
   }
 
+  // Sale en el rollo de la impresora de caja, vertical
   function imprimir() {
     if (!filas) return;
-    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    const cab = def.columnas.map((c) => `<th>${esc(c.etiqueta)}</th>`).join("");
-    const cuerpo = filas
-      .map((f) => `<tr${f.resaltar ? ' class="r"' : ""}>${def.columnas.map((c) => `<td class="${["$", "n", "%"].includes(c.tipo) ? "n" : ""}">${esc(formato(c, f[c.clave]))}</td>`).join("")}</tr>`)
-      .join("");
-    const tot = def.columnas.some((c) => c.suma)
-      ? `<tr class="r">${def.columnas.map((c, i) => `<td class="n">${i === 0 ? "TOTAL" : c.suma ? esc(formato(c, totales[c.clave])) : ""}</td>`).join("")}</tr>`
-      : "";
-    imprimirHTML(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(def.titulo)}</title><style>
-      @page { size: letter landscape; margin: 12mm; } body { font-family: Arial, sans-serif; font-size: 10px; color: #111; }
-      h1 { font-size: 16px; margin: 0; } p { margin: 2px 0 8px; color: #555; } table { width: 100%; border-collapse: collapse; }
-      th { background: #141414; color: #fff; text-align: left; padding: 4px; } td { border-bottom: 1px solid #ddd; padding: 3px 4px; }
-      td.n { text-align: right; white-space: nowrap; } tr.r td { font-weight: bold; }
-    </style></head><body><h1>IKIGAI · ${esc(def.titulo)}</h1>
-    <p>${def.sinFechas || por !== "fechas" ? "" : `Del ${desde} al ${hasta}. `}${esc(textoFiltros.join(" · "))} Generado por ${esc(perfil.nombre)} el ${fechaHora(new Date())}</p>
-    <table><thead><tr>${cab}</tr></thead><tbody>${cuerpo}${tot}</tbody></table></body></html>`);
+    const conSuma = def.columnas.some((c) => c.suma);
+    imprimirHTML(
+      htmlInformeRollo(
+        {
+          titulo: def.titulo,
+          lineas: [
+            ...(def.sinFechas || por !== "fechas" ? [] : [desde === hasta ? `Del ${desde}` : `Del ${desde} al ${hasta}`]),
+            ...textoFiltros,
+            `Por ${perfil.nombre} el ${fechaHora(new Date())}`,
+          ],
+          columnas: def.columnas.map((c) => ({ clave: c.clave, etiqueta: c.etiqueta, numero: ["$", "n", "%"].includes(c.tipo) })),
+          filas: filas.map((f) => ({ celdas: Object.fromEntries(def.columnas.map((c) => [c.clave, formato(c, f[c.clave])])), resaltar: !!f.resaltar })),
+          totales: conSuma ? Object.fromEntries(def.columnas.filter((c) => c.suma).map((c) => [c.clave, formato(c, totales[c.clave])])) : null,
+        },
+        encabezadoDe(parametros),
+      ),
+    );
   }
 
   const grafica = def.grafica && filas?.length ? filas.slice(0, def.grafica.etiqueta === "fecha" || def.grafica.etiqueta === "hora" ? 40 : 12) : null;

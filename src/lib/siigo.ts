@@ -140,6 +140,26 @@ export function hoyBogota() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+// Códigos DANE de los municipios del área metropolitana. Si la ciudad no
+// está en la lista se usa Envigado
+const MUNICIPIOS: Record<string, string> = {
+  medellin: "05001",
+  envigado: "05266",
+  sabaneta: "05631",
+  itagui: "05360",
+  bello: "05088",
+  "la estrella": "05380",
+  caldas: "05129",
+  copacabana: "05212",
+  girardota: "05308",
+  barbosa: "05079",
+  rionegro: "05615",
+};
+export function codigoMunicipio(ciudad: string | null | undefined) {
+  const c = (ciudad ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  return MUNICIPIOS[c] ?? "05266";
+}
+
 // Datos del cliente para crearlo en Siigo si no existe
 export function clienteSiigo(d: DocumentoNormalizado): Fila {
   const a = d.adquirente;
@@ -156,8 +176,8 @@ export function clienteSiigo(d: DocumentoNormalizado): Fila {
     branch_office: 0,
     vat_responsible: false,
     fiscal_responsibilities: [{ code: a.responsabilidad_fiscal || "R-99-PN" }],
-    // Envigado, Antioquia, si el cliente no dio ciudad
-    address: { address: a.direccion || "Envigado", city: { country_code: "Co", state_code: "05", city_code: "05266" } },
+    // Antioquia. Envigado si el cliente no dio ciudad o no está en la lista
+    address: { address: a.direccion || "Envigado", city: { country_code: "Co", state_code: "05", city_code: codigoMunicipio(a.ciudad) } },
     phones: a.telefono ? [{ number: a.telefono.replace(/\D/g, "").slice(-10) }] : [],
     contacts: [{ first_name: nombre[0], last_name: nombre[1] ?? ".", email: a.correo || undefined }],
   };

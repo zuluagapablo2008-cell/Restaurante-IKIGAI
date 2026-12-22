@@ -78,7 +78,13 @@ export interface Promocion {
   id: number;
   nombre: string;
   descripcion: string | null;
-  porcentaje: number;
+  tipo: "porcentaje" | "nxm";
+  porcentaje: number | null;
+  lleva: number | null;
+  paga: number | null;
+  cobra: "mas_caro" | "mas_barato";
+  solo_enteros: boolean;
+  canales: ("mesa" | "llevar" | "app")[] | null;
   producto_id: number | null;
   categoria_id: number | null;
   dias: number[] | null;
@@ -137,6 +143,8 @@ export interface Pedido {
   notas: string | null;
   subtotal: number;
   descuento: number;
+  descuento_promo?: number;
+  promo_detalle?: string | null;
   descuento_motivo: string | null;
   propina: number;
   total: number;
@@ -313,6 +321,8 @@ export interface Tercero {
   telefono: string | null;
   correo: string | null;
   direccion: string | null;
+  ciudad?: string | null;
+  responsabilidad_fiscal?: string | null;
   clases: string[];
   cupo_credito: number;
   activo: boolean;
@@ -342,6 +352,7 @@ export interface MovimientoCaja {
   forma_pago: string;
   valor: number;
   descripcion: string | null;
+  beneficiario?: string | null;
   anulado: boolean;
   motivo_anulacion: string | null;
   creado_por: string | null;

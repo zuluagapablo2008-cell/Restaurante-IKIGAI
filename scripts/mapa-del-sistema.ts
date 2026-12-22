@@ -4,7 +4,7 @@
 // Uso: npm run mapa
 import ExcelJS from "exceljs";
 import fs from "node:fs";
-import { ESENCIALES, INFORMES } from "../src/lib/informes";
+import { DIARIOS, INFORMES } from "../src/lib/informes";
 import { RESOLUCIONES, SECCIONES } from "../src/lib/parametros";
 import { TABLAS } from "../src/lib/tablas";
 
@@ -130,12 +130,12 @@ hoja(
     [5, "Caja", "Cobrar", "Número de factura de la resolución, pagos por forma, propina y cliente si pide factura a su nombre", "Facturar, Formas de pago"],
     [6, "Sistema", "Reparto de propina", "La propina se divide solo entre quienes estuvieron presentes durante la orden, según su peso", "Propinas del equipo, Propinas por persona"],
     [7, "Sistema", "Documento electrónico", "Si la facturación electrónica está activa, queda en cola y el servidor lo envía", "Documentos DIAN"],
-    [8, "Caja", "Egreso ligado a la orden", "Pago al domiciliario u otro gasto con consecutivo, tercero y orden", "Documentos de caja, Ingresos y egresos"],
-    [9, "Caja", "Devolución", "Solicitud que admin aprueba. Reembolso en efectivo, otro medio o vale. Nota crédito si aplica", "Devoluciones"],
-    [10, "Caja", "Traslado de efectivo", "Salida a caja fuerte o banco que baja el efectivo esperado", "Documentos de caja"],
+    [8, "Caja", "Egreso ligado a la orden", "Pago al domiciliario u otro gasto con consecutivo. Basta escribir qué se compra o a quién se le paga", "Documentos de caja, Ingresos y egresos"],
+    [9, "Sistema", "Promoción", "Las promociones como el 2x1 se aplican solas en la cuenta. Se cobra el más caro o el más barato según la promoción", "Cuenta, Informe diario"],
+    [10, "Caja", "Pedido de Rappi o DiDi", "Se elige el producto y se escribe el precio que cobró la plataforma. No lleva promociones", "Ventas por canal"],
     [11, "Caja", "Cierre de caja", "Conteo por billetes y valor declarado por forma de pago. Diferencia contra el sistema", "Caja, Cierres de caja"],
     [12, "Sistema", "Salida automática", "Al cerrar caja se marca la salida de quien siguiera adentro", "Presencia"],
-    [13, "Admin", "Informe diario", "Resumen fiscal del día con rango de facturas, personas, impuestos y formas de pago con cantidad de facturas", "Informe fiscal DIAN"],
+    [13, "Caja", "Informe diario", "Todo el día: facturas, ventas, promociones, propinas, formas de pago, canales, cierre de caja, egresos y anulaciones", "Informes, Todos los días"],
     [14, "Admin", "Liquidar propinas", "Cierra el periodo, crea un egreso por persona si se paga de la caja e imprime el recibo con firma de cada uno", "Propinas del equipo, Liquidaciones de propinas"],
   ],
 );
@@ -149,21 +149,11 @@ hoja(
     ["Apertura de caja", "No", "Base inicial por billetes. Solo activa con la caja cerrada", "Cierre, Informe diario"],
     ["Facturar", "Sí", "Cuentas abiertas listas para cobrar", "Órdenes, Formas de pago, DIAN"],
     ["Factura rápida", "Sí", "Venta de mostrador sin mesa", "Facturar"],
-    ["Documentos de caja", "Sí", "Lista de ingresos y egresos con consecutivo. Anular solo admin con motivo", "Ingresos y egresos, Cierre"],
-    ["Egresos e ingresos de caja", "Sí", "Gasto o ingreso con concepto, tercero y orden. Tope para el cajero", "Órdenes, Terceros, Reparto de propinas"],
+    ["Egresos e ingresos de caja", "Sí", "Pago a domiciliario, compras y gastos. Basta escribir qué se compra o a quién se le paga. Tope para el cajero", "Órdenes, Informe diario"],
     ["Órdenes de servicio", "Sí", "Todas las órdenes del día con filtros", "Mesas, Facturar"],
-    ["Pedidos comerciales", "Sí", "Encargos con fecha de entrega y anticipo", "Cotizar, Vales"],
-    ["Domicilios", "Sí", "Pedidos de la app por aceptar", "App del cliente"],
-    ["Devoluciones", "Sí", "Devolver productos de una factura con aprobación", "Aprobar, Vales, DIAN nota crédito"],
-    ["Transferencia de efectivo", "Sí", "Sacar efectivo a caja fuerte o banco", "Cierre"],
+    ["Documentos de caja", "Sí", "Lista de ingresos y egresos con consecutivo. Anular solo admin con motivo", "Ingresos y egresos, Cierre"],
     ["Cierre de caja", "Sí", "Arqueo y cierre", "Informe diario, Presencia"],
-    ["Cotizar productos y servicios", "Sí", "Cotización imprimible que se convierte en pedido comercial", "Pedidos comerciales"],
-    ["Producción y descomposición", "Sí", "Por definir con el dueño. Explica qué es y qué falta", "Inventario"],
-    ["Mesas y barras", "Sí", "Mapa de mesas", "Órdenes"],
-    ["Vales y consignaciones", "Sí", "Consumo pagado por adelantado", "Formas de pago, Bonos"],
-    ["Créditos de consumo", "Sí", "Cartera por cliente, estado de cuenta y abonos", "Terceros, Ingresos"],
-    ["Bonos", "Sí", "Bonos de regalo con código único", "Formas de pago"],
-    ["Registro de seriales", "Sí", "Por definir con el dueño", ""],
+    ["Se quitaron", "", "Domicilios, devoluciones, transferencia de efectivo, producción, mesas y barras, vales, créditos de consumo, seriales y bonos. Cotizaciones y pedidos comerciales pasaron a Eventos. Las mesas se agregan desde Mesas", ""],
   ],
 );
 
@@ -198,8 +188,8 @@ hoja(
   "Todos tienen rango de fechas, filtros, totales, impresión y Excel con cancelaciones, venta acumulada y formas de pago",
   [["Grupo", 12], ["Informe", 32], ["Qué muestra", 60], ["Principal", 10], ["Solo admin", 10], ["Columnas", 60]],
   [...INFORMES]
-    .sort((a, b) => Number(ESENCIALES.has(b.clave)) - Number(ESENCIALES.has(a.clave)))
-    .map((i) => [i.grupo, i.titulo, i.texto, ESENCIALES.has(i.clave), !!i.soloAdmin, i.columnas.map((c) => c.etiqueta).join(", ")]),
+    .sort((a, b) => (DIARIOS.includes(a.clave) ? DIARIOS.indexOf(a.clave) : 99) - (DIARIOS.includes(b.clave) ? DIARIOS.indexOf(b.clave) : 99))
+    .map((i) => [i.grupo, i.titulo, i.texto, DIARIOS.includes(i.clave), !!i.soloAdmin, i.columnas.map((c) => c.etiqueta).join(", ")]),
 );
 
 hoja(
@@ -280,7 +270,8 @@ hoja(
         ["Eventos", "Caja crea, edita, activa y cierra. Un producto quitado no se borra para no perder sus ventas"],
     ["Documentos con consecutivo", "Cada ingreso y egreso tiene número. No se borra, se anula con motivo y solo admin"],
     ["Devoluciones con aprobación", "Admin aprueba antes de devolver dinero"],
-    ["Bonos con código único", "Solo se anula un bono que no se ha usado"],
+    ["Informes del equipo", "Ventas por vendedor, propinas y asistencia solo los ve administración"],
+    ["Precio de Rappi y DiDi", "Lo escribe caja por producto. La base de datos lo exige y no deja promociones en esos canales"],
     ["Facturas inmutables", "Una factura emitida no cambia. Se corrige con devolución y nota crédito"],
     ["Presencia con clave", "Clave guardada cifrada, bloqueo tras 5 intentos y correcciones con motivo"],
     ["Utilidad solo admin", "Caja pone el costo de los platos. Los informes de utilidad y pérdidas y ganancias solo los ve administración"],
@@ -298,7 +289,6 @@ const preguntas: Fila[] = [
   ["Fiscal", "El domicilio cobrado, ¿lleva impuesto al consumo o va como ingreso aparte?"],
   ["Ventas", "Precios en Rappi y DiDi: ¿los mismos de la carta o con recargo? ¿De cuánto?"],
   ["Ventas", "En las fotos aparece DID. ¿Es DiDi o tarjeta débito?"],
-  ["Ventas", "¿Hay combos que deban descontar inventario de cada componente?"],
   ["Equipo", "¿Cocina recibe propina? ¿Con el mismo peso que los meseros?"],
   ["Propinas", "¿Reparten entre todos los presentes durante la orden, solo los del momento del cobro o según los minutos de cada uno?"],
   ["Propinas", "¿Cada cuánto se liquidan las propinas? ¿Se pagan en efectivo de la caja o con la nómina?"],
@@ -312,10 +302,9 @@ const preguntas: Fila[] = [
   ["Caja", "¿Hay más de una caja abierta al mismo tiempo?"],
   ["Caja", "Tope de egresos que el cajero puede hacer solo. Hoy está en 200.000"],
   ["Caja", "¿Se mantiene el cierre ciego?"],
-  ["Clientes", "Clientes con crédito y el cupo de cada uno"],
   ["Equipos", "¿Hay impresora de barra aparte de la de cocina y caja?"],
-  ["Inventario", "¿Quieren controlar inventario de insumos y producción? Define Producción y descomposición"],
-  ["Inventario", "¿Venden algo con serial? Si no, se oculta Registro de seriales"],
+  ["Inventario", "¿Quieren controlar inventario de insumos más adelante?"],
+  ["Informes", "¿Se quita también Propinas por persona y orden, o solo Propinas por orden?"],
 ];
 hoja("Preguntas al dueño", "Preguntas al dueño", "Respuestas para dejar el sistema exacto", [["Tema", 14], ["Pregunta", 100], ["Respuesta", 50]], preguntas);
 

@@ -47,6 +47,8 @@ export default function PaginaMesas() {
     router.push(`/pos/pedido/${data}`);
   }
   const [soloMias, setSoloMias] = useState(false);
+  const [nuevaMesa, setNuevaMesa] = useState<{ nombre: string; zona: string; otraZona: string } | null>(null);
+  const [guardandoMesa, setGuardandoMesa] = useState(false);
 
   if (!cargado) return <Cargando />;
 
@@ -62,6 +64,27 @@ export default function PaginaMesas() {
   const abiertosPlataforma = pedidos.filter((p) => ["rappi", "didi", "llevar"].includes(p.canal));
   const pendientesDe = (p: Pedido) => solicitudes.filter((s) => s.pedido_id === p.id).length;
   const ocupadas = mesas.filter((m) => m.tipo === "mesa" && cuentaDeMesa(m)).length;
+
+  function abrirNuevaMesa(zona?: string) {
+    const numeros = mesas.filter((m) => m.tipo === "mesa").map((m) => Number(m.nombre.replace(/\D/g, "")) || 0);
+    setNuevaMesa({ nombre: `Mesa ${Math.max(0, ...numeros) + 1}`, zona: zona ?? zonas[0] ?? "Adentro", otraZona: "" });
+  }
+
+  async function guardarMesa() {
+    if (!nuevaMesa) return;
+    const zona = (nuevaMesa.zona === "__otra" ? nuevaMesa.otraZona : nuevaMesa.zona).trim();
+    const nombreMesa = nuevaMesa.nombre.trim();
+    if (nombreMesa.length < 1 || !zona) return avisar("Escribe el nombre de la mesa y la zona", "error");
+    if (mesas.some((m) => m.nombre.toLowerCase() === nombreMesa.toLowerCase())) return avisar("Ya hay una mesa con ese nombre", "error");
+    setGuardandoMesa(true);
+    const orden = Math.max(0, ...mesas.filter((m) => m.tipo === "mesa").map((m) => m.orden)) + 1;
+    const { error } = await supabase.from("mesas").insert({ nombre: nombreMesa, zona, tipo: "mesa", orden });
+    setGuardandoMesa(false);
+    if (error) return avisar(mensajeError(error), "error");
+    avisar(`${nombreMesa} agregada en ${zona}`);
+    setNuevaMesa(null);
+    recargar();
+  }
 
   async function abrir() {
     if (!abriendo) return;
@@ -101,6 +124,9 @@ export default function PaginaMesas() {
         </div>
         {puedeCobrar && (
           <div className="flex flex-wrap gap-2">
+            <button onClick={() => abrirNuevaMesa()} className="rounded-xl bg-white px-3 py-2 text-sm font-semibold shadow-sm ring-1 ring-arena hover:ring-oro">
+              + Agregar mesa
+            </button>
             <Link href="/pos/eventos?nuevo=1" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-oro-oscuro shadow-sm ring-1 ring-arena hover:ring-oro">
               + Crear nuevo evento
             </Link>
@@ -182,6 +208,15 @@ export default function PaginaMesas() {
                   </button>
                 );
               })}
+            {puedeCobrar && (
+              <button
+                onClick={() => abrirNuevaMesa(zona)}
+                className="flex aspect-[4/3] flex-col items-center justify-center rounded-2xl border-2 border-dashed border-arena text-humo transition hover:border-oro hover:text-oro-oscuro"
+              >
+                <span className="text-3xl leading-none">+</span>
+                <span className="text-sm font-semibold">Agregar mesa</span>
+              </button>
+            )}
           </div>
         </section>
       ))}
@@ -225,6 +260,35 @@ export default function PaginaMesas() {
           </div>
         )}
       </section>
+
+      <Modal abierto={!!nuevaMesa} alCerrar={() => setNuevaMesa(null)} titulo="Agregar mesa">
+        {nuevaMesa && (
+          <div className="space-y-3">
+            <Campo etiqueta="Nombre" value={nuevaMesa.nombre} onChange={(e) => setNuevaMesa({ ...nuevaMesa, nombre: e.target.value })} />
+            <div>
+              <span className="mb-1 block text-sm font-medium text-humo">Zona</span>
+              <div className="flex flex-wrap gap-1.5">
+                {[...zonas, "__otra"].map((z) => (
+                  <button
+                    key={z}
+                    onClick={() => setNuevaMesa({ ...nuevaMesa, zona: z })}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${nuevaMesa.zona === z ? "bg-tinta text-white" : "bg-marmol hover:bg-arena"}`}
+                  >
+                    {z === "__otra" ? "+ Otra zona" : z}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {nuevaMesa.zona === "__otra" && (
+              <Campo etiqueta="Nombre de la zona" placeholder="Ej. Terraza" value={nuevaMesa.otraZona} onChange={(e) => setNuevaMesa({ ...nuevaMesa, otraZona: e.target.value })} />
+            )}
+            <p className="text-xs text-humo">La mesa aparece de una vez en el mapa para todos los meseros.</p>
+            <Boton variante="oro" tamano="lg" className="w-full" cargando={guardandoMesa} onClick={guardarMesa}>
+              Agregar mesa
+            </Boton>
+          </div>
+        )}
+      </Modal>
 
       <Modal abierto={!!abriendo} alCerrar={() => setAbriendo(null)} titulo={abriendo?.tipo === "mesa" ? `Abrir ${abriendo?.nombre}` : `Nuevo pedido ${abriendo?.nombre}`}>
         {abriendo?.tipo === "mesa" ? (

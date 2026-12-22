@@ -152,6 +152,7 @@ export function SelectorTercero({
   etiqueta = "Tercero",
   clase,
   soloCredito,
+  paraFactura,
 }: {
   supabase: SupabaseClient;
   valor: Tercero | null;
@@ -159,10 +160,13 @@ export function SelectorTercero({
   etiqueta?: string;
   clase?: string;
   soloCredito?: boolean;
+  // Pide y revisa los datos que exige la factura electrónica
+  paraFactura?: boolean;
 }) {
   const [texto, setTexto] = useState("");
   const [lista, setLista] = useState<Tercero[]>([]);
   const [nuevo, setNuevo] = useState(false);
+  const [editar, setEditar] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -184,24 +188,57 @@ export function SelectorTercero({
     .slice(0, 6);
 
   if (valor) {
+    const faltan = paraFactura ? faltanDatosFactura(valor) : [];
     return (
       <div>
         <span className="mb-1 block text-sm font-medium text-humo">{etiqueta}</span>
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-oro bg-oro/5 px-3 py-2.5">
-          <span>
+        <div className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 ${faltan.length ? "border-alerta bg-alerta/5" : "border-oro bg-oro/5"}`}>
+          <span className="min-w-0">
             <span className="font-semibold">{valor.nombre}</span>
-            <span className="ml-2 text-xs text-humo">{valor.documento}</span>
+            <span className="ml-2 text-xs text-humo">
+              {TIPOS_DOCUMENTO[valor.tipo_documento] ? `${TIPOS_DOCUMENTO[valor.tipo_documento].split(" ")[0]} ` : ""}
+              {valor.documento}
+              {valor.tipo_documento === "31" && valor.dv ? `-${valor.dv}` : ""}
+            </span>
+            {paraFactura && valor.correo && <span className="block truncate text-xs text-humo">Factura al correo {valor.correo}</span>}
           </span>
-          <button className="text-sm font-semibold text-oro-oscuro" onClick={() => alCambiar(null)}>
-            Cambiar
-          </button>
+          <span className="flex shrink-0 gap-3">
+            {paraFactura && (
+              <button className="text-sm font-semibold text-oro-oscuro" onClick={() => setEditar(true)}>
+                Editar datos
+              </button>
+            )}
+            <button className="text-sm font-semibold text-oro-oscuro" onClick={() => alCambiar(null)}>
+              Cambiar
+            </button>
+          </span>
         </div>
+        {faltan.length > 0 && (
+          <p className="mt-1 text-sm font-semibold text-alerta">
+            Para la factura electrónica falta {faltan.join(", ")}.{" "}
+            <button className="underline" onClick={() => setEditar(true)}>
+              Completar
+            </button>
+          </p>
+        )}
+        <NuevoTercero
+          abierto={editar}
+          supabase={supabase}
+          nombreInicial=""
+          existente={valor}
+          paraFactura={paraFactura}
+          alCerrar={() => setEditar(false)}
+          alCrear={(x) => {
+            setEditar(false);
+            alCambiar(x);
+          }}
+        />
       </div>
     );
   }
   return (
     <div>
-      <Campo etiqueta={etiqueta} placeholder="Nombre o documento" value={texto} onChange={(e) => setTexto(e.target.value)} />
+      <Campo etiqueta={etiqueta} placeholder={paraFactura ? "Busca por cédula, NIT o nombre" : "Nombre o documento"} value={texto} onChange={(e) => setTexto(e.target.value)} />
       <div className="mt-1 flex flex-wrap gap-1.5">
         {filtrados.map((x) => (
           <button key={x.id} onClick={() => alCambiar(x)} className="rounded-lg bg-marmol px-2.5 py-1.5 text-sm hover:bg-arena">
@@ -210,7 +247,7 @@ export function SelectorTercero({
           </button>
         ))}
         <button onClick={() => setNuevo(true)} className="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-oro-oscuro hover:bg-oro/10">
-          + Crear tercero
+          {paraFactura ? "+ Cliente nuevo" : "+ Crear tercero"}
         </button>
       </div>
       <NuevoTercero
@@ -218,6 +255,7 @@ export function SelectorTercero({
         supabase={supabase}
         nombreInicial={texto}
         clase={clase}
+        paraFactura={paraFactura}
         alCerrar={() => setNuevo(false)}
         alCrear={(x) => {
           setNuevo(false);
@@ -237,6 +275,36 @@ export const TIPOS_DOCUMENTO: Record<string, string> = {
   "47": "Permiso especial de permanencia",
 };
 
+const RESPONSABILIDADES: [string, string][] = [
+  ["R-99-PN", "No aplica, persona natural"],
+  ["O-47", "Régimen simple"],
+  ["O-13", "Gran contribuyente"],
+  ["O-15", "Autorretenedor"],
+  ["O-23", "Agente de retención IVA"],
+];
+
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+// Lo que pide la DIAN para facturar a nombre de alguien que no es consumidor final
+export function faltanDatosFactura(t: Pick<Tercero, "tipo_documento" | "documento" | "nombre" | "correo" | "telefono" | "direccion" | "ciudad">) {
+  const f: string[] = [];
+  if (!t.documento || t.documento.replace(/\D/g, "").length < 5) f.push("el número de documento");
+  if (!t.nombre || t.nombre.trim().length < 3) f.push(t.tipo_documento === "31" ? "la razón social" : "el nombre completo");
+  if (!t.correo || !CORREO.test(t.correo.trim())) f.push("el correo");
+  if (!t.telefono || t.telefono.replace(/\D/g, "").length < 7) f.push("el teléfono");
+  if (!t.direccion || t.direccion.trim().length < 5) f.push("la dirección");
+  if (!t.ciudad || t.ciudad.trim().length < 3) f.push("la ciudad");
+  return f;
+}
+
+// Dígito de verificación del NIT según la DIAN
+export function digitoNit(nit: string) {
+  const pesos = [3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71];
+  const d = nit.replace(/\D/g, "").split("").reverse();
+  const s = d.reduce((a, x, i) => a + Number(x) * (pesos[i] ?? 0), 0) % 11;
+  return String(s > 1 ? 11 - s : s);
+}
+
 function NuevoTercero({
   abierto,
   alCerrar,
@@ -244,6 +312,8 @@ function NuevoTercero({
   supabase,
   nombreInicial,
   clase,
+  existente,
+  paraFactura,
 }: {
   abierto: boolean;
   alCerrar: () => void;
@@ -251,37 +321,64 @@ function NuevoTercero({
   supabase: SupabaseClient;
   nombreInicial: string;
   clase?: string;
+  existente?: Tercero;
+  paraFactura?: boolean;
 }) {
-  const [f, setF] = useState({ tipo_documento: "13", documento: "", nombre: "", telefono: "", correo: "" });
+  const vacio = { tipo_documento: "13", documento: "", dv: "", nombre: "", telefono: "", correo: "", direccion: "", ciudad: "Envigado", responsabilidad_fiscal: "R-99-PN" };
+  const [f, setF] = useState(vacio);
   const [enviando, setEnviando] = useState(false);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (abierto) setF((x) => ({ ...x, nombre: /\d/.test(nombreInicial) ? "" : nombreInicial, documento: /^\d+$/.test(nombreInicial) ? nombreInicial : "" }));
-  }, [abierto, nombreInicial]);
+    if (!abierto) return;
+    if (existente) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setF({
+        tipo_documento: existente.tipo_documento,
+        documento: existente.documento,
+        dv: existente.dv ?? "",
+        nombre: existente.nombre,
+        telefono: existente.telefono ?? "",
+        correo: existente.correo ?? "",
+        direccion: existente.direccion ?? "",
+        ciudad: existente.ciudad ?? "Envigado",
+        responsabilidad_fiscal: existente.responsabilidad_fiscal ?? "R-99-PN",
+      });
+    } else {
+      setF({ ...vacio, nombre: /\d/.test(nombreInicial) ? "" : nombreInicial, documento: /^\d+$/.test(nombreInicial) ? nombreInicial : "" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto, nombreInicial, existente]);
+
+  const esNit = f.tipo_documento === "31";
+  const faltan = paraFactura ? faltanDatosFactura(f) : [];
+  const basico = f.documento.trim().length >= 3 && f.nombre.trim().length >= 2;
 
   async function guardar() {
     setEnviando(true);
-    const { data, error } = await supabase
-      .from("terceros")
-      .insert({
-        tipo_persona: f.tipo_documento === "31" ? "juridica" : "natural",
-        tipo_documento: f.tipo_documento,
-        documento: f.documento.trim(),
-        nombre: f.nombre.trim(),
-        telefono: f.telefono.trim() || null,
-        correo: f.correo.trim() || null,
-        clases: [clase ?? "Cliente"],
-      })
-      .select()
-      .single();
+    const datos = {
+      tipo_persona: esNit ? "juridica" : "natural",
+      tipo_documento: f.tipo_documento,
+      documento: f.documento.replace(/[^0-9A-Za-z]/g, ""),
+      dv: esNit ? f.dv.trim() || digitoNit(f.documento) : null,
+      nombre: f.nombre.trim(),
+      telefono: f.telefono.trim() || null,
+      correo: f.correo.trim().toLowerCase() || null,
+      direccion: f.direccion.trim() || null,
+      ciudad: f.ciudad.trim() || null,
+      responsabilidad_fiscal: esNit ? f.responsabilidad_fiscal : "R-99-PN",
+    };
+    const q = existente
+      ? supabase.from("terceros").update(datos).eq("id", existente.id)
+      : supabase.from("terceros").insert({ ...datos, clases: [clase ?? "Cliente"] });
+    const { data, error } = await q.select().single();
     setEnviando(false);
     if (error) return avisar(mensajeError(error), "error");
-    avisar("Tercero creado");
+    avisar(existente ? "Datos actualizados" : paraFactura ? "Cliente guardado" : "Tercero creado");
     alCrear(data as Tercero);
   }
 
   return (
-    <Modal abierto={abierto} alCerrar={alCerrar} titulo="Nuevo tercero">
+    <Modal abierto={abierto} alCerrar={alCerrar} titulo={paraFactura ? "Datos para la factura electrónica" : existente ? "Editar tercero" : "Nuevo tercero"}>
+      {paraFactura && <p className="mb-3 text-sm text-humo">La DIAN pide estos datos para que la factura salga a nombre del cliente y le llegue al correo.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Selector etiqueta="Tipo de documento" value={f.tipo_documento} onChange={(e) => setF({ ...f, tipo_documento: e.target.value })}>
           {Object.entries(TIPOS_DOCUMENTO).map(([k, v]) => (
@@ -290,20 +387,39 @@ function NuevoTercero({
             </option>
           ))}
         </Selector>
-        <Campo etiqueta="Número" inputMode="numeric" value={f.documento} onChange={(e) => setF({ ...f, documento: e.target.value })} />
-        <Campo className="sm:col-span-2" etiqueta="Nombre o razón social" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} />
+        <div className={esNit ? "grid grid-cols-[1fr_5rem] gap-2" : ""}>
+          <Campo etiqueta={esNit ? "NIT sin dígito" : "Número"} inputMode="numeric" value={f.documento} onChange={(e) => setF({ ...f, documento: e.target.value, dv: "" })} />
+          {esNit && (
+            <Campo etiqueta="DV" inputMode="numeric" maxLength={1} placeholder={f.documento ? digitoNit(f.documento) : ""} value={f.dv} onChange={(e) => setF({ ...f, dv: e.target.value.replace(/\D/g, "") })} />
+          )}
+        </div>
+        <Campo
+          className="sm:col-span-2"
+          etiqueta={esNit ? "Razón social como sale en el RUT" : "Nombres y apellidos"}
+          value={f.nombre}
+          onChange={(e) => setF({ ...f, nombre: e.target.value })}
+        />
+        <Campo etiqueta={paraFactura ? "Correo donde llega la factura" : "Correo para la factura"} type="email" value={f.correo} onChange={(e) => setF({ ...f, correo: e.target.value })} />
         <Campo etiqueta="Teléfono" inputMode="tel" value={f.telefono} onChange={(e) => setF({ ...f, telefono: e.target.value })} />
-        <Campo etiqueta="Correo para la factura" type="email" value={f.correo} onChange={(e) => setF({ ...f, correo: e.target.value })} />
+        {(paraFactura || existente) && (
+          <>
+            <Campo etiqueta="Dirección" value={f.direccion} onChange={(e) => setF({ ...f, direccion: e.target.value })} />
+            <Campo etiqueta="Ciudad" value={f.ciudad} onChange={(e) => setF({ ...f, ciudad: e.target.value })} />
+          </>
+        )}
+        {esNit && (paraFactura || existente) && (
+          <Selector className="sm:col-span-2" etiqueta="Responsabilidad fiscal del RUT" value={f.responsabilidad_fiscal} onChange={(e) => setF({ ...f, responsabilidad_fiscal: e.target.value })}>
+            {RESPONSABILIDADES.map(([k, v]) => (
+              <option key={k} value={k}>
+                {k} · {v}
+              </option>
+            ))}
+          </Selector>
+        )}
       </div>
-      <Boton
-        variante="oro"
-        tamano="lg"
-        className="mt-4 w-full"
-        disabled={f.documento.trim().length < 3 || f.nombre.trim().length < 2}
-        cargando={enviando}
-        onClick={guardar}
-      >
-        Guardar tercero
+      {paraFactura && faltan.length > 0 && <p className="mt-3 text-sm text-alerta">Falta {faltan.join(", ")}.</p>}
+      <Boton variante="oro" tamano="lg" className="mt-4 w-full" disabled={!basico || faltan.length > 0} cargando={enviando} onClick={guardar}>
+        {existente ? "Guardar datos" : paraFactura ? "Guardar cliente" : "Guardar tercero"}
       </Boton>
     </Modal>
   );
