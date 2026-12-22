@@ -524,7 +524,6 @@ export default function PaginaPropinas() {
         <h2 className="text-sm font-bold uppercase tracking-widest text-humo">Liquidaciones</h2>
         <div className="flex flex-wrap gap-2 text-sm">
           {[
-            ["propinas-persona", "Por persona y orden"],
             ["propinas-dia", "Por día"],
             ["liquidaciones-propinas", "Liquidaciones"],
             ["reparto-propinas", "Reparto en Excel"],

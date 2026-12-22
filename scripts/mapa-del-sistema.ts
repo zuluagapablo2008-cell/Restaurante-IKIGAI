@@ -304,7 +304,6 @@ const preguntas: Fila[] = [
   ["Caja", "¿Se mantiene el cierre ciego?"],
   ["Equipos", "¿Hay impresora de barra aparte de la de cocina y caja?"],
   ["Inventario", "¿Quieren controlar inventario de insumos más adelante?"],
-  ["Informes", "¿Se quita también Propinas por persona y orden, o solo Propinas por orden?"],
 ];
 hoja("Preguntas al dueño", "Preguntas al dueño", "Respuestas para dejar el sistema exacto", [["Tema", 14], ["Pregunta", 100], ["Respuesta", 50]], preguntas);
 
