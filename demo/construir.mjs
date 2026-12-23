@@ -51,6 +51,12 @@ await esbuild.build({
   external: ["node:*"],
 });
 
+// En el artifact la página no está en la raíz: las fotos y la marca van con ruta relativa
+{
+  const js = path.join(dist, "app.js");
+  fs.writeFileSync(js, fs.readFileSync(js, "utf8").replace(/(["'`])\/(fotos|marca)\//g, "$1$2/"));
+}
+
 execSync(`npx @tailwindcss/cli -i demo/estilos.css -o ${path.join(dist, "app.css")} --minify`, { stdio: "inherit" });
 
 const pg = path.join(raiz, "node_modules", "@electric-sql", "pglite", "dist");
@@ -61,6 +67,8 @@ fs.writeFileSync(path.join(dist, "datos.txt"), fs.readFileSync(path.join(dist, "
 for (const viejo of ["pglite.data"]) fs.rmSync(path.join(dist, viejo), { force: true });
 fs.mkdirSync(path.join(dist, "fotos"), { recursive: true });
 for (const f of fs.readdirSync("public/fotos")) fs.copyFileSync(path.join("public/fotos", f), path.join(dist, "fotos", f));
+fs.mkdirSync(path.join(dist, "marca"), { recursive: true });
+for (const f of fs.readdirSync("public/marca")) fs.copyFileSync(path.join("public/marca", f), path.join(dist, "marca", f));
 
 const bytes = ["pglite.wasm", "pglite-data.txt", "datos.txt"].reduce((a, f) => a + fs.statSync(path.join(dist, f)).size, 0);
 fs.writeFileSync(
@@ -73,7 +81,7 @@ fs.writeFileSync(
 <title>Ikigai demostración</title>
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Josefin+Sans:wght@200;300&family=Montserrat:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Josefin+Sans:wght@200;300&family=Jost:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&family=Shojumaru&display=swap">
 <link rel="stylesheet" href="app.css">
 <style>
   /* VOICE: el sistema real de Ikigai, sobrio y elegante

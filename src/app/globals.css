@@ -82,6 +82,114 @@ body {
   animation: entrar 0.2s ease-out;
 }
 
+/* ---------------------------------------------------------------------
+   App del cliente: tipografía propia y detalles de movimiento
+   --------------------------------------------------------------------- */
+.app-cliente {
+  font-family: var(--font-cuerpo-cliente), var(--font-sans);
+}
+.app-cliente .titulo {
+  font-family: var(--font-titulo-cliente), var(--font-titulo);
+  letter-spacing: 0.01em;
+  line-height: 1.12;
+  font-weight: 400;
+}
+
+/* Botón que se aprieta al tocarlo */
+.app-cliente button:not(:disabled),
+.app-cliente a {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale, translate;
+  transition-duration: 160ms;
+}
+.app-cliente button:not(:disabled):active,
+.app-cliente a:active {
+  scale: 0.96;
+}
+
+/* Carga con brillo en vez de pantalla en blanco */
+.esqueleto {
+  position: relative;
+  overflow: hidden;
+  background: #ebe5dc;
+}
+.esqueleto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  translate: -100% 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: brillo 1.3s ease-in-out infinite;
+}
+@keyframes brillo {
+  to {
+    translate: 100% 0;
+  }
+}
+
+/* Secciones que suben al aparecer */
+.revelar {
+  opacity: 0;
+  translate: 0 28px;
+  transition:
+    opacity 0.7s ease,
+    translate 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.revelar.visible {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Contador del pedido que rebota cuando llega un plato */
+@keyframes rebote {
+  0% { scale: 1; }
+  35% { scale: 1.35; }
+  65% { scale: 0.92; }
+  100% { scale: 1; }
+}
+.rebote {
+  animation: rebote 0.5s ease;
+}
+
+/* Barra de progreso del botón de pedir */
+@keyframes progreso {
+  from { width: 4%; }
+  to { width: 92%; }
+}
+.progreso-pedido {
+  animation: progreso 2.4s cubic-bezier(0.1, 0.6, 0.2, 1) forwards;
+}
+
+@keyframes aparecer-check {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+.check-animado {
+  stroke-dasharray: 24;
+  animation: aparecer-check 0.35s ease-out forwards;
+}
+
+/* Corazón que se llena como un vaso */
+.corazon-relleno {
+  transition: translate 0.45s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .revelar {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+  .esqueleto::after,
+  .rebote,
+  .progreso-pedido {
+    animation: none;
+  }
+  .app-cliente button:active,
+  .app-cliente a:active {
+    scale: 1;
+  }
+}
+
 @keyframes latido {
   0%,
   100% {

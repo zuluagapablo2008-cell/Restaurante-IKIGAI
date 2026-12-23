@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { avisar } from "@/components/avisos";
 import { precioConPromo } from "@/lib/hooks";
 import { armarGrupos, ModalProducto, PlatoCarta } from "@/components/cliente/carta";
 import { useCliente } from "@/components/cliente/proveedor";
-import { Cargando, Vacio } from "@/components/ui";
+import { EsqueletoPlatos, PestanasDeslizantes } from "@/components/cliente/detalles";
+import { Vacio } from "@/components/ui";
 import type { Producto } from "@/lib/tipos";
 
 export default function GrupoDeLaCarta() {
@@ -28,7 +29,34 @@ export default function GrupoDeLaCarta() {
   }
   const enPedido = (id: number) => carrito.filter((l) => l.producto_id === id).reduce((a, l) => a + l.cantidad, 0);
 
-  if (cargando) return <Cargando texto="Cargando la carta" />;
+  // La pestaña resaltada sigue a la sección que se está viendo
+  const [seccion, setSeccion] = useState<number | null>(null);
+  const idsSecciones = grupo?.categorias.map((c) => c.id).join(",") ?? "";
+  useEffect(() => {
+    const ids = idsSecciones ? idsSecciones.split(",").map(Number) : [];
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSeccion(ids[0] ?? null);
+    if (ids.length < 2 || !("IntersectionObserver" in window)) return;
+    const obs = new IntersectionObserver(
+      (entradas) => {
+        const vista = entradas.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (vista) setSeccion(Number(vista.target.id.replace("cat-", "")));
+      },
+      { rootMargin: "-170px 0px -55% 0px" },
+    );
+    ids.forEach((id) => {
+      const el = document.getElementById(`cat-${id}`);
+      if (el) obs.observe(el);
+    });
+    return () => obs.disconnect();
+  }, [idsSecciones, cargando]);
+
+  function irASeccion(id: number) {
+    setSeccion(id);
+    document.getElementById(`cat-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  if (cargando) return <EsqueletoPlatos />;
   if (!grupo) {
     return (
       <div className="mx-auto max-w-lg px-4 py-10">
@@ -50,23 +78,22 @@ export default function GrupoDeLaCarta() {
           <Link href="/" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-xl shadow-sm ring-1 ring-arena" aria-label="Volver a la carta">
             ‹
           </Link>
-          <h1 className="titulo min-w-0 flex-1 truncate text-3xl">{grupo.nombre}</h1>
+          <h1 className="titulo min-w-0 flex-1 truncate text-2xl sm:text-3xl">{grupo.nombre}</h1>
         </div>
         {variasSecciones && (
-          <div className="sin-barra -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
-            {grupo.categorias.map((c) => (
-              <a key={c.id} href={`#cat-${c.id}`} className="whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-sm font-semibold ring-1 ring-arena">
-                {c.nombre}
-              </a>
-            ))}
-          </div>
+          <PestanasDeslizantes
+            className="-mx-4 mt-3 px-4"
+            opciones={grupo.categorias.map((c) => ({ valor: c.id, texto: c.nombre }))}
+            activa={seccion}
+            alElegir={irASeccion}
+          />
         )}
       </div>
 
       {grupo.categorias.map((c) => {
         const lista = productos.filter((p) => p.en_app && p.categoria_id === c.id);
         return (
-          <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-40 pt-6">
+          <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-44 pt-6">
             {(variasSecciones || c.descripcion) && (
               <div className="mb-3">
                 {variasSecciones && <h2 className="text-xl font-bold">{c.nombre}</h2>}

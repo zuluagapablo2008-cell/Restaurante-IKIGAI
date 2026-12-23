@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePersonal } from "@/components/acceso-personal";
+import { PortadaApp } from "@/components/dueno/portada-app";
 import { avisar } from "@/components/avisos";
 import { AreaTexto, Boton, Campo, Cargando, Interruptor, Tarjeta, Vacio } from "@/components/ui";
 import { cop } from "@/lib/formato";
@@ -113,6 +114,8 @@ export default function Ajustes() {
           Guardar cambios
         </Boton>
       </Tarjeta>
+
+      <PortadaApp cfg={cfg} set={set} guardar={guardar} guardando={guardando} supabase={supabase} />
 
       <Tarjeta>
         <h2 className="font-bold">Domicilio por distancia</h2>

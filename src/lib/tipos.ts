@@ -38,6 +38,28 @@ export interface Configuracion {
   domicilio_km_max: number;
   lluvia_activa: boolean;
   recargo_lluvia: number;
+  frase_portada?: string;
+  historia_titulo?: string;
+  historia_texto?: string | null;
+  horario?: string | null;
+  instagram?: string | null;
+  whatsapp?: string | null;
+  fotos_lugar?: string[];
+}
+
+export interface AvisoApp {
+  id: number;
+  titulo: string;
+  texto: string | null;
+  estilo: "franja" | "ventana";
+  enlace_texto: string | null;
+  enlace: string | null;
+  dias: number[] | null;
+  desde: string | null;
+  hasta: string | null;
+  activo: boolean;
+  orden: number;
+  created_at: string;
 }
 
 export interface TarifaDomicilio {

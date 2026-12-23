@@ -44,8 +44,9 @@ export function Campo({
   ayuda,
   className = "",
   type,
+  valido,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { etiqueta?: string; ayuda?: string }) {
+}: InputHTMLAttributes<HTMLInputElement> & { etiqueta?: string; ayuda?: string; valido?: boolean }) {
   const [verClave, setVerClave] = useState(false);
   const esClave = type === "password";
   return (
@@ -54,9 +55,17 @@ export function Campo({
       <span className="relative block">
         <input
           type={esClave && verClave ? "text" : type}
-          className={`w-full rounded-xl border border-arena bg-white px-3 py-2.5 text-base outline-none transition focus:border-oro focus:ring-2 focus:ring-oro/20 ${esClave ? "pr-12" : ""}`}
+          className={`w-full rounded-xl border bg-white px-3 py-2.5 text-base outline-none transition focus:border-oro focus:ring-2 focus:ring-oro/20 ${esClave || valido !== undefined ? "pr-11" : ""} ${valido ? "border-ok/50" : "border-arena"}`}
           {...props}
         />
+        {/* Confirmación al instante cuando el dato ya está bien */}
+        {valido && !esClave && (
+          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-ok" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+              <path className="check-animado" d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </span>
+        )}
         {esClave && (
           <button
             type="button"
@@ -233,29 +242,14 @@ export function Logo({ claro = false, pequeno = false }: { claro?: boolean; pequ
   );
 }
 
+// Rama del logo de Ikigai, sacada de la carta impresa. Se usa de fondo
 export function Rama({ className = "" }: { className?: string }) {
-  // Rama de cerezo inspirada en el logo, dibujada en trazos simples
-  return (
-    <svg viewBox="0 0 120 80" className={className} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
-      <path d="M8 74c14-6 22-14 30-26 6-9 14-16 26-20 10-3 20-8 28-16" />
-      <path d="M38 48c4-2 10-2 14 1" />
-      <path d="M64 28c-2-6-1-12 3-16" />
-      <path d="M78 22c6 0 12 2 16 6" />
-      <path d="M52 38c-3-5-9-8-15-8" />
-      {[
-        [92, 12],
-        [67, 12],
-        [94, 28],
-        [37, 30],
-        [52, 49],
-        [100, 8],
-      ].map(([x, y], i) => (
-        <g key={i} transform={`translate(${x} ${y})`}>
-          {[0, 72, 144, 216, 288].map((a) => (
-            <ellipse key={a} cx="0" cy="-3" rx="1.8" ry="3" transform={`rotate(${a})`} />
-          ))}
-        </g>
-      ))}
-    </svg>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/marca/rama-ikigai.webp" alt="" aria-hidden="true" draggable={false} className={`select-none ${className}`} />;
+}
+
+// Logo completo de Ikigai: rama, nombre y Fusion Food en dorado
+export function LogoIkigai({ className = "" }: { className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/marca/logo-ikigai.webp" alt="Ikigai Fusion Food" draggable={false} className={`select-none ${className}`} />;
 }

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Boton, Cargando, Logo, Modal, Rama } from "@/components/ui";
+import { Boton, Cargando, LogoIkigai, Modal } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { Bienvenida, CompletarPerfil } from "./bienvenida";
-import { BotonBebida, BotonOtroPlato, FotoPlato, useIrABebidas, useIrALaCarta } from "./carta";
+import { BotonBebida, BotonOtroPlato, BotonPostre, FotoPlato, useIrABebidas, useIrALaCarta, useIrAPostres } from "./carta";
 import { useCliente } from "./proveedor";
 
 export function MarcoCliente({ children }: { children: ReactNode }) {
@@ -16,14 +16,16 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
   const [verCarrito, setVerCarrito] = useState(false);
   const irALaCarta = useIrALaCarta();
   const irABebidas = useIrABebidas();
+  const irAPostres = useIrAPostres();
   const enCheckout = ruta.startsWith("/pedir");
   const enInicio = ruta === "/";
-  const conPanel = ruta === "/" || ruta.startsWith("/carta");
+  // En computador el panel del pedido solo sale cuando ya hay algo pedido
+  const conPanel = (ruta === "/" || ruta.startsWith("/carta")) && carrito.length > 0;
 
   // Sin cuenta con nombre y apellido no se entra a la app
   if (cargandoSesion || (session && !perfil)) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-marmol">
+      <div className="app-cliente flex min-h-[100dvh] items-center justify-center bg-marmol">
         <Cargando />
       </div>
     );
@@ -32,21 +34,48 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
   if (perfil && perfil.rol === "cliente" && (!perfil.nombre || !perfil.apellido)) return <CompletarPerfil />;
 
   return (
-    <div className="min-h-screen bg-marmol">
+    <div className="app-cliente min-h-screen bg-marmol">
       <header
         className={`sticky top-0 z-30 transition ${enInicio ? "bg-tinta/95 text-white backdrop-blur" : "border-b border-arena bg-white/95 backdrop-blur"}`}
       >
-        <div className={`mx-auto flex items-center justify-between px-4 py-2.5 ${conPanel ? "max-w-5xl lg:max-w-none lg:px-6" : "max-w-5xl"}`}>
-          <Link href="/" aria-label="Inicio">
-            <Logo pequeno claro={enInicio} />
+        <div
+          className={`mx-auto flex items-center justify-between gap-2 px-3 py-1.5 sm:px-4 ${conPanel ? "max-w-5xl lg:max-w-none lg:px-6" : "max-w-5xl"}`}
+        >
+          <Link href="/" aria-label="Inicio" className="shrink-0">
+            <LogoIkigai className="h-12 w-auto" />
           </Link>
-          <nav className="flex items-center gap-1 text-sm font-semibold">
-            <Link href="/mis-pedidos" className={`rounded-xl px-3 py-2 ${enInicio ? "hover:bg-white/10" : "hover:bg-black/5"}`}>
+          <nav className="flex items-center gap-0.5 text-sm font-semibold sm:gap-1">
+            <Link href="/mis-pedidos" className={`rounded-xl px-2.5 py-2 sm:px-3 ${enInicio ? "hover:bg-white/10" : "hover:bg-black/5"}`}>
               Mis pedidos
             </Link>
-            <Link href="/cuenta" className={`rounded-xl px-3 py-2 ${enInicio ? "hover:bg-white/10" : "hover:bg-black/5"}`}>
+            <Link href="/cuenta" className={`rounded-xl px-2.5 py-2 sm:px-3 ${enInicio ? "hover:bg-white/10" : "hover:bg-black/5"}`}>
               {session ? "Mi cuenta" : "Entrar"}
             </Link>
+            <button
+              type="button"
+              onClick={() => (enCheckout ? undefined : setVerCarrito(true))}
+              aria-label={`Tu pedido, ${unidades} ${unidades === 1 ? "plato" : "platos"}`}
+              className={`relative ml-1 flex h-10 w-10 items-center justify-center rounded-full ${enInicio ? "bg-white/10" : "bg-marmol"}`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8L5 8ZM9 8V6.5a3 3 0 0 1 6 0V8" />
+              </svg>
+              <span
+                data-destino-pedido
+                className={`fondo-dorado absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[0.7rem] font-bold text-white ${unidades ? "" : "opacity-0"}`}
+              >
+                {unidades}
+              </span>
+            </button>
           </nav>
         </div>
       </header>
@@ -65,40 +94,34 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
                 {entrega === "recoger" ? "Para recoger en el local" : entrega === "domicilio" ? "A domicilio" : "Elige domicilio o recoger"}
               </p>
             </div>
-            {carrito.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-sm text-humo">
-                <Rama className="mb-3 w-24 text-oro/60" />
-                Toca un plato para agregarlo a tu pedido.
-              </div>
-            ) : (
-              <ul className="flex-1 divide-y divide-arena overflow-y-auto px-5">
-                {carrito.map((l) => (
-                  <li key={l.clave} className="flex items-center gap-3 py-3">
-                    <FotoPlato src={l.imagen_url} alt="" className="h-12 w-12 shrink-0 rounded-xl" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">
-                        {l.nombre}
-                        {l.variante === "medio" ? " · ½" : ""}
-                      </p>
-                      <p className="text-sm font-bold text-oro-oscuro">{cop(l.precio * l.cantidad)}</p>
-                      <div className="mt-1 inline-flex items-center rounded-full bg-marmol">
-                        <button className="h-7 w-7" onClick={() => cambiarCantidad(l.clave, l.cantidad - 1)} aria-label="Quitar uno">
-                          −
-                        </button>
-                        <span className="w-5 text-center text-sm font-bold">{l.cantidad}</span>
-                        <button className="h-7 w-7" onClick={() => cambiarCantidad(l.clave, l.cantidad + 1)} aria-label="Agregar uno">
-                          +
-                        </button>
-                      </div>
+            <ul className="flex-1 divide-y divide-arena overflow-y-auto px-5">
+              {carrito.map((l) => (
+                <li key={l.clave} className="flex items-center gap-3 py-3">
+                  <FotoPlato src={l.imagen_url} alt="" className="h-12 w-12 shrink-0 rounded-xl" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold">
+                      {l.nombre}
+                      {l.variante === "medio" ? " · ½" : ""}
+                    </p>
+                    <p className="text-sm font-bold text-oro-oscuro">{cop(l.precio * l.cantidad)}</p>
+                    <div className="mt-1 inline-flex items-center rounded-full bg-marmol">
+                      <button className="h-7 w-7" onClick={() => cambiarCantidad(l.clave, l.cantidad - 1)} aria-label="Quitar uno">
+                        −
+                      </button>
+                      <span className="w-5 text-center text-sm font-bold">{l.cantidad}</span>
+                      <button className="h-7 w-7" onClick={() => cambiarCantidad(l.clave, l.cantidad + 1)} aria-label="Agregar uno">
+                        +
+                      </button>
                     </div>
-                  </li>
-                ))}
-                <li className="space-y-2 py-3">
-                  <BotonOtroPlato alTocar={irALaCarta} />
-                  <BotonBebida alTocar={irABebidas} />
+                  </div>
                 </li>
-              </ul>
-            )}
+              ))}
+              <li className="space-y-2 py-3">
+                <BotonOtroPlato alTocar={irALaCarta} />
+                <BotonBebida alTocar={irABebidas} />
+                <BotonPostre alTocar={irAPostres} />
+              </li>
+            </ul>
             <div className="border-t border-arena p-5">
               <div className="flex items-baseline justify-between">
                 <span className="text-sm text-humo">Subtotal</span>
@@ -113,13 +136,15 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
       </div>
 
       {unidades > 0 && !enCheckout && (
-        <div className={`fixed inset-x-0 bottom-0 z-30 p-3 ${conPanel ? "lg:hidden" : ""}`}>
+        <div className={`fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${conPanel ? "lg:hidden" : ""}`}>
           <button
             onClick={() => setVerCarrito(true)}
             className="animar-entrada mx-auto flex w-full max-w-lg items-center justify-between rounded-2xl bg-tinta px-5 py-4 text-white shadow-2xl"
           >
             <span className="flex items-center gap-3">
-              <span className="fondo-dorado flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-sm font-bold">{unidades}</span>
+              <span data-destino-pedido className="fondo-dorado flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-sm font-bold">
+                {unidades}
+              </span>
               <span className="font-semibold">Ver mi pedido</span>
             </span>
             <span className="text-lg font-bold">{cop(totalCarrito)}</span>
@@ -163,6 +188,12 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
             alTocar={() => {
               setVerCarrito(false);
               irABebidas();
+            }}
+          />
+          <BotonPostre
+            alTocar={() => {
+              setVerCarrito(false);
+              irAPostres();
             }}
           />
         </div>

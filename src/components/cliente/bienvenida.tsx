@@ -2,22 +2,22 @@
 
 import { useState, type ReactNode } from "react";
 import { avisar } from "@/components/avisos";
-import { Boton, Campo, Logo, Rama } from "@/components/ui";
+import { Boton, Campo, LogoIkigai, Rama } from "@/components/ui";
 import { mensajeError } from "@/lib/supabase";
 import { AccesoCliente } from "./acceso-cliente";
 import { useCliente } from "./proveedor";
 
 function Fondo({ children }: { children: ReactNode }) {
   return (
-    <div className="relative isolate flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-tinta px-4 py-10 text-white">
+    <div className="app-cliente relative isolate flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-tinta px-4 py-10 text-white">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/fotos/portada2.webp" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-35" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-tinta/40 via-tinta/80 to-tinta" />
-      <Rama className="pointer-events-none absolute -right-8 top-6 -z-10 w-64 text-oro-claro/40" />
+      <Rama className="pointer-events-none absolute -bottom-10 -left-24 -z-10 w-96 -scale-x-100 opacity-20 sm:w-[30rem]" />
       <div className="w-full max-w-md">
         <div className="mb-6 flex flex-col items-center text-center">
-          <Logo claro />
-          <h1 className="titulo mt-5 text-5xl">
+          <LogoIkigai className="h-36 w-auto drop-shadow-[0_4px_18px_rgba(0,0,0,0.5)]" />
+          <h1 className="titulo mt-4 text-4xl">
             Bienvenido a <span className="dorado">Ikigai</span>
           </h1>
         </div>

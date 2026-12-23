@@ -1,12 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { avisar } from "@/components/avisos";
 import { Boton, Modal, Rama } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { precioConPromo } from "@/lib/hooks";
 import type { Categoria, Producto } from "@/lib/tipos";
+import { Corazon, volarAlPedido } from "./detalles";
 import { useCliente } from "./proveedor";
 
 // Vuelve a la cuadrícula de la carta para agregar otro plato
@@ -22,39 +23,42 @@ export function useIrALaCarta() {
 }
 
 export function BotonOtroPlato({ alTocar }: { alTocar: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={alTocar}
-      className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-oro/60 py-3 text-sm font-bold text-oro-oscuro transition hover:bg-oro/5"
-    >
-      <span className="text-lg leading-none">+</span> Agregar otro plato
-    </button>
-  );
+  return <BotonAgregarMas alTocar={alTocar} texto="Agregar otro plato" />;
 }
 
-// Lleva a la sección de bebidas de la carta
-export function useIrABebidas() {
+// Lleva a una sección de la carta, como bebidas o postres
+function useIrASeccion(patron: RegExp) {
   const router = useRouter();
   const irALaCarta = useIrALaCarta();
   const { carta } = useCliente();
   return () => {
-    const cat = carta.categorias.find((c) => /bebida/i.test(c.grupo ?? "")) ?? carta.categorias.find((c) => /bebida/i.test(c.nombre));
+    const cat = carta.categorias.find((c) => patron.test(c.grupo ?? "")) ?? carta.categorias.find((c) => patron.test(c.nombre));
     if (!cat) return irALaCarta();
     router.push(`/carta/${slugGrupo(cat.grupo || cat.nombre)}`);
   };
 }
 
-export function BotonBebida({ alTocar }: { alTocar: () => void }) {
+export const useIrABebidas = () => useIrASeccion(/bebida/i);
+export const useIrAPostres = () => useIrASeccion(/postre/i);
+
+function BotonAgregarMas({ alTocar, texto }: { alTocar: () => void; texto: string }) {
   return (
     <button
       type="button"
       onClick={alTocar}
       className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-oro/60 py-3 text-sm font-bold text-oro-oscuro transition hover:bg-oro/5"
     >
-      <span className="text-lg leading-none">+</span> Agregar bebida
+      <span className="text-lg leading-none">+</span> {texto}
     </button>
   );
+}
+
+export function BotonBebida({ alTocar }: { alTocar: () => void }) {
+  return <BotonAgregarMas alTocar={alTocar} texto="Agregar bebida" />;
+}
+
+export function BotonPostre({ alTocar }: { alTocar: () => void }) {
+  return <BotonAgregarMas alTocar={alTocar} texto="Agregar postre" />;
 }
 
 export interface GrupoCarta {
@@ -85,7 +89,14 @@ export function armarGrupos(categorias: Categoria[], productos: Producto[], prom
     if (!prods.length && !todos) continue;
     const nombre = c.grupo || c.nombre;
     const slug = slugGrupo(nombre);
-    const g = grupos.get(slug) ?? { slug, nombre, imagen: null, categorias: [], cantidad: 0, promo: 0 };
+    const g = grupos.get(slug) ?? {
+      slug,
+      nombre,
+      imagen: null,
+      categorias: [],
+      cantidad: 0,
+      promo: 0,
+    };
     g.categorias.push(c);
     g.cantidad += prods.length;
     g.imagen ??= c.imagen_url;
@@ -130,42 +141,49 @@ export function FotoPlato({ src, alt, className = "" }: { src: string | null; al
     return <img src={src} alt={alt} loading="lazy" className={`object-cover ${className}`} />;
   }
   return (
-    <div className={`relative flex items-center justify-center overflow-hidden bg-gradient-to-br from-tinta to-carbon ${className}`} aria-hidden="true">
-      <Rama className="absolute -right-3 -top-2 w-24 text-oro-claro/30" />
+    <div
+      className={`relative flex items-center justify-center overflow-hidden bg-gradient-to-br from-tinta to-carbon ${className}`}
+      aria-hidden="true"
+    >
+      <Rama className="absolute -right-4 -top-3 w-28 opacity-40" />
       <span className="logo-texto text-lg text-oro-claro/70">IKIGAI</span>
     </div>
   );
 }
 
 export function TarjetaProducto({ p, promo, alElegir }: { p: Producto; promo?: number; alElegir: (p: Producto) => void }) {
+  const { favoritos, alternarFavorito } = useCliente();
   return (
-    <button
-      onClick={() => alElegir(p)}
-      disabled={p.agotado}
-      className="group flex flex-col overflow-hidden rounded-3xl bg-white text-left shadow-sm ring-1 ring-arena transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] disabled:opacity-50"
-    >
-      <div className="relative">
-        <FotoPlato src={p.imagen_url} alt={p.nombre} className="aspect-[4/3] w-full" />
-        {promo ? <span className="absolute left-2 top-2 rounded-full bg-ok px-2 py-0.5 text-xs font-bold text-white">-{promo}%</span> : null}
-        {p.agotado && <span className="absolute inset-x-0 bottom-0 bg-peligro/90 py-1 text-center text-xs font-bold text-white">Agotado</span>}
-      </div>
-      <div className="flex flex-1 flex-col p-3">
-        <p className="line-clamp-2 text-sm font-bold leading-tight">{p.nombre}</p>
-        <div className="mt-1">
-          <Etiquetas p={p} />
+    <div className="relative">
+      <button
+        onClick={() => alElegir(p)}
+        disabled={p.agotado}
+        className="group flex h-full w-full flex-col overflow-hidden rounded-3xl bg-white text-left shadow-sm ring-1 ring-arena transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] disabled:opacity-50"
+      >
+        <div className="relative">
+          <FotoPlato src={p.imagen_url} alt={p.nombre} className="aspect-[4/3] w-full" />
+          {promo ? <span className="absolute left-2 top-2 rounded-full bg-ok px-2 py-0.5 text-xs font-bold text-white">-{promo}%</span> : null}
+          {p.agotado && <span className="absolute inset-x-0 bottom-0 bg-peligro/90 py-1 text-center text-xs font-bold text-white">Agotado</span>}
         </div>
-        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
-          <span>
-            <span className="block font-bold text-oro-oscuro">{cop(precioConPromo(p.precio, promo))}</span>
-            {promo ? <span className="text-xs text-humo line-through">{cop(p.precio)}</span> : null}
-            {p.precio_medio && !promo ? <span className="block text-[0.7rem] text-humo">½ {cop(p.precio_medio)}</span> : null}
-          </span>
-          <span className="fondo-dorado flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white shadow transition group-hover:scale-110">
-            +
-          </span>
+        <div className="flex flex-1 flex-col p-3">
+          <p className="line-clamp-2 text-sm font-bold leading-tight">{p.nombre}</p>
+          <div className="mt-1">
+            <Etiquetas p={p} />
+          </div>
+          <div className="mt-auto flex items-end justify-between gap-2 pt-2">
+            <span>
+              <span className="block font-bold text-oro-oscuro">{cop(precioConPromo(p.precio, promo))}</span>
+              {promo ? <span className="text-xs text-humo line-through">{cop(p.precio)}</span> : null}
+              {p.precio_medio && !promo ? <span className="block text-[0.7rem] text-humo">½ {cop(p.precio_medio)}</span> : null}
+            </span>
+            <span className="fondo-dorado flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-lg font-bold text-white shadow transition group-hover:scale-110">
+              +
+            </span>
+          </div>
         </div>
-      </div>
-    </button>
+      </button>
+      <Corazon activo={favoritos.includes(p.id)} alTocar={() => alternarFavorito(p.id)} className="absolute right-2 top-2" />
+    </div>
   );
 }
 
@@ -190,9 +208,12 @@ export function PlatoCarta({
         { v: "entero", texto: "Entero", precio: p.precio },
       ]
     : [{ v: "entero", texto: "", precio: p.precio }];
+  const { favoritos, alternarFavorito } = useCliente();
 
   return (
-    <article className={`flex flex-col rounded-3xl bg-white p-4 shadow-sm ring-1 transition ${enPedido ? "ring-2 ring-oro" : "ring-arena"} ${p.agotado ? "opacity-60" : ""}`}>
+    <article
+      className={`relative flex flex-col rounded-3xl bg-white p-4 shadow-sm ring-1 transition ${enPedido ? "ring-2 ring-oro" : "ring-arena"} ${p.agotado ? "opacity-60" : ""}`}
+    >
       <button type="button" onClick={() => alAbrir(p)} disabled={p.agotado} className="flex-1 text-left">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-bold uppercase leading-tight tracking-wide">{p.nombre}</h3>
@@ -211,6 +232,7 @@ export function PlatoCarta({
       </button>
 
       <div className="mt-3 flex items-center gap-2">
+        <Corazon activo={favoritos.includes(p.id)} alTocar={() => alternarFavorito(p.id)} className="shrink-0 bg-marmol ring-0" />
         {p.agotado ? (
           <span className="w-full rounded-xl bg-peligro/10 py-2 text-center text-sm font-bold text-peligro">Agotado hoy</span>
         ) : (
@@ -218,7 +240,10 @@ export function PlatoCarta({
             <button
               key={o.v}
               type="button"
-              onClick={() => alAgregar(p, o.v)}
+              onClick={(e) => {
+                volarAlPedido(e.currentTarget, p.imagen_url);
+                alAgregar(p, o.v);
+              }}
               className="flex flex-1 items-center justify-between gap-2 rounded-xl bg-marmol px-3 py-2 text-sm font-semibold transition hover:bg-arena active:scale-[0.98]"
             >
               <span>{o.texto ? `${o.texto} ${cop(precioConPromo(o.precio, promo))}` : "Agregar"}</span>
@@ -253,8 +278,9 @@ export function ModalProducto({ producto, alCerrar }: { producto: Producto | nul
   const base = variante === "medio" && producto.precio_medio ? producto.precio_medio : producto.precio;
   const total = precioConPromo(base, promo) * cantidad;
 
-  function confirmar() {
+  function confirmar(e: MouseEvent<HTMLButtonElement>) {
     if (!producto) return;
+    volarAlPedido(e.currentTarget, producto.imagen_url);
     agregar({
       producto_id: producto.id,
       nombre: producto.nombre,

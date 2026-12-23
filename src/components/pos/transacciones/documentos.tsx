@@ -6,7 +6,7 @@ import { avisar } from "@/components/avisos";
 import { useDatosPOS } from "@/components/pos/datos-pos";
 import { CampoValor, Dato, SelectorTercero } from "@/components/pos/menu-caja";
 import { AreaTexto, Boton, Campo, Insignia, Modal, Selector, Tarjeta, Vacio } from "@/components/ui";
-import { cop, fechaHora, hora, NOMBRE_METODO } from "@/lib/formato";
+import { cop, hora, NOMBRE_METODO } from "@/lib/formato";
 import { useTiempoReal } from "@/lib/hooks";
 import { encabezadoDe, htmlMovimiento, imprimirHTML } from "@/lib/impresion";
 import { mensajeError } from "@/lib/supabase";

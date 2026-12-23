@@ -26,11 +26,27 @@ con la opción "Agregar a la pantalla de inicio".
   Debajo va Lo más pedido del último mes. Cada grupo abre su propia página, donde
   los platos se ven como en la carta impresa: nombre, descripción y precio, y se
   agregan con un toque, entero o medio rollo
-- En Tu pedido siempre están los botones Agregar otro plato y Agregar bebida, que lleva
-  directo a la sección de bebidas
+- En Tu pedido siempre están los botones Agregar otro plato, Agregar bebida y Agregar
+  postre, que llevan directo a esa sección de la carta
 - Rollo entero o medio rollo, notas por plato y promociones que se aplican solas:
   porcentaje o lleva y paga menos como el 2x1, cobrando el más caro o el más barato
-- En computador el pedido se ve siempre en un panel a la derecha
+- En computador el pedido se ve en un panel a la derecha cuando ya tiene algo
+- Tipografía propia del cliente: Shojumaru en los títulos, con trazo de pincel japonés,
+  y Jost en el texto. El logo y la rama del fondo salen de la carta impresa
+- La portada es completa: primero la carta y el domicilio, luego Lo más pedido, Tus
+  favoritos, Nuestra historia con números que cuentan, fotos del lugar y Visítanos con
+  mapa, horario, Cómo llegar, WhatsApp e Instagram. El dueño edita la frase, la historia,
+  el horario, las redes y las fotos en Ajustes, Portada de la app. La frase sale en
+  blanco y la última palabra en dorado
+- Avisos: en el panel del dueño, Avisos, administración crea franjas arriba de la
+  portada o ventanas que salen una vez al día al entrar, por días y fechas, con un botón
+  a una sección de la carta. La promoción lleva y paga del día, como el 2x1 de los
+  martes, sale sola al entrar
+- Detalles de movimiento: botones que se aprietan, carga con brillo, el plato vuela al
+  pedido y el contador rebota, barra fija para pedir en el celular, check al escribir
+  bien la dirección, el barrio y el celular, pestañas que se deslizan, números que
+  cuentan, secciones que suben al aparecer, el botón de pedir pasa a progreso y check,
+  y corazón de favoritos que se llena. Todo respeta a quien pide menos movimiento
 - Al pagar un domicilio se pide en orden: dirección, barrio, edificio o apartamento
   e indicaciones para el domiciliario. El barrio se escribe, no se elige de una lista,
   y no cambia el precio. Debajo sale el mapa de Google con el punto de la dirección

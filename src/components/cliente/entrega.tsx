@@ -133,3 +133,44 @@ export function MapaDireccion({ direccion, ciudad, lat, lng }: { direccion: stri
     />
   );
 }
+
+// Mapa del restaurante para la portada
+export function MapaRestaurante({ direccion, ciudad, lat, lng }: { direccion: string; ciudad: string; lat?: number | null; lng?: number | null }) {
+  const texto = [direccion, ciudad, "Colombia"].filter(Boolean).join(", ");
+  if (process.env.NEXT_PUBLIC_DEMO) {
+    return (
+      <div className="relative h-56 overflow-hidden rounded-3xl bg-[#e9e4da] ring-1 ring-arena">
+        <svg viewBox="0 0 400 200" className="absolute inset-0 h-full w-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <g stroke="#fff" strokeWidth="10" fill="none">
+            <path d="M-10 70h420M-10 150h420M90-10v220M240-10v220M340-10v220" />
+          </g>
+          <g stroke="#f6f2ea" strokeWidth="4" fill="none">
+            <path d="M-10 110h420M160-10v220M290-10v220" />
+          </g>
+          <path d="M10 180c70-40 130-10 200-60s110-50 200-80" stroke="#b9d4e6" strokeWidth="12" fill="none" />
+        </svg>
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full">
+          <svg viewBox="0 0 24 32" className="h-11 w-9 drop-shadow" aria-hidden="true">
+            <path d="M12 0C5.4 0 0 5.4 0 12c0 9 12 20 12 20s12-11 12-20C24 5.4 18.6 0 12 0Z" fill="#141414" />
+            <circle cx="12" cy="12" r="4.5" fill="#d8bd8a" />
+          </svg>
+        </div>
+        <p className="absolute inset-x-3 bottom-3 rounded-xl bg-white/90 px-3 py-2 text-xs text-humo">En la app real aquí sale el mapa de Google con Ikigai.</p>
+      </div>
+    );
+  }
+  const llave = process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY;
+  const q = lat != null && lng != null ? `${lat},${lng}` : texto;
+  const src = llave
+    ? `https://www.google.com/maps/embed/v1/place?key=${llave}&q=${encodeURIComponent(q)}&zoom=16&language=es`
+    : `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=16&hl=es&output=embed`;
+  return (
+    <iframe
+      src={src}
+      title="Mapa de Ikigai"
+      loading="lazy"
+      referrerPolicy="no-referrer-when-downgrade"
+      className="h-56 w-full rounded-3xl border-0 ring-1 ring-arena"
+    />
+  );
+}

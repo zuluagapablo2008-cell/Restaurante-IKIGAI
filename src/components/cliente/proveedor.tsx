@@ -39,6 +39,8 @@ interface ContextoCliente {
   vaciar: () => void;
   totalCarrito: number;
   unidades: number;
+  favoritos: number[];
+  alternarFavorito: (productoId: number) => void;
 }
 
 export type TipoEntregaApp = "domicilio" | "recoger";
@@ -46,6 +48,7 @@ export type TipoEntregaApp = "domicilio" | "recoger";
 const Contexto = createContext<ContextoCliente | null>(null);
 const CLAVE = "ikigai-carrito";
 const CLAVE_ENTREGA = "ikigai-entrega";
+const CLAVE_FAVORITOS = "ikigai-favoritos";
 
 export function useCliente() {
   const c = useContext(Contexto);
@@ -64,6 +67,7 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
     supabase.rpc("productos_populares", { p_limite: 8 }).then(({ data }) => setPopulares(Array.isArray(data) ? (data as number[]) : []));
   }, [supabase]);
   const [carrito, setCarrito] = useState<LineaCarrito[]>([]);
+  const [favoritos, setFavoritos] = useState<number[]>([]);
   const [listo, setListo] = useState(false);
 
   useEffect(() => {
@@ -73,6 +77,8 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
       if (g) setCarrito(JSON.parse(g));
       const e = window.localStorage.getItem(CLAVE_ENTREGA);
       if (e === "domicilio" || e === "recoger") setEntrega(e);
+      const f = JSON.parse(window.localStorage.getItem(CLAVE_FAVORITOS) ?? "[]");
+      if (Array.isArray(f)) setFavoritos(f.filter((x) => typeof x === "number"));
     } catch {
       // carrito dañado, se ignora
     }
@@ -119,6 +125,15 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
 
   const vaciar = useCallback(() => setCarrito([]), []);
 
+  // Los favoritos quedan en este celular
+  const alternarFavorito = useCallback((id: number) => {
+    setFavoritos((lista) => {
+      const nueva = lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id];
+      window.localStorage.setItem(CLAVE_FAVORITOS, JSON.stringify(nueva));
+      return nueva;
+    });
+  }, []);
+
   const totalCarrito = carrito.reduce((a, l) => a + l.precio * l.cantidad, 0);
   const unidades = carrito.reduce((a, l) => a + l.cantidad, 0);
 
@@ -141,6 +156,8 @@ export function ProveedorCliente({ children }: { children: ReactNode }) {
         vaciar,
         totalCarrito,
         unidades,
+        favoritos,
+        alternarFavorito,
       }}
     >
       {children}

@@ -1,12 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { avisar } from "@/components/avisos";
+import { FranjasAvisos, useAvisosApp, VentanaAvisos } from "@/components/cliente/avisos-app";
 import { armarGrupos, FotoPlato, ModalProducto, TarjetaProducto } from "@/components/cliente/carta";
+import { ContarHasta, EsqueletoCarta, Revelar } from "@/components/cliente/detalles";
+import { MapaRestaurante } from "@/components/cliente/entrega";
 import { useCliente, type TipoEntregaApp } from "@/components/cliente/proveedor";
-import { Cargando, Rama } from "@/components/ui";
+import { Rama } from "@/components/ui";
 import type { Producto } from "@/lib/tipos";
+
+// Mientras el dueño no suba fotos del lugar se usan las de la carta
+const FOTOS_DE_MUESTRA = ["/fotos/portada.webp", "/fotos/portada2.webp", "/fotos/especialidades.webp", "/fotos/autor.webp", "/fotos/nigiris.webp"];
 
 function BotonEntrega({
   activo,
@@ -26,7 +32,7 @@ function BotonEntrega({
       type="button"
       onClick={onClick}
       aria-pressed={activo}
-      className={`flex items-center gap-3 rounded-2xl border-2 px-3 py-3 text-left transition active:scale-[0.98] ${
+      className={`flex min-h-16 items-center gap-3 rounded-2xl border-2 px-3 py-3 text-left transition ${
         activo ? "fondo-dorado border-oro-claro text-white shadow-lg" : "border-white/25 bg-white/10 text-white hover:bg-white/20"
       }`}
     >
@@ -41,45 +47,104 @@ function BotonEntrega({
   );
 }
 
+// La frase va en blanco y solo la última palabra en dorado
+function FrasePortada({ frase }: { frase: string }) {
+  const limpia = frase.trim();
+  const corte = limpia.lastIndexOf(" ");
+  if (corte < 0) return <span className="dorado">{limpia}</span>;
+  return (
+    <>
+      <span className="text-white">{limpia.slice(0, corte)} </span>
+      <span className="dorado">{limpia.slice(corte + 1)}</span>
+    </>
+  );
+}
+
+function Titulo({ children, claro = false }: { children: React.ReactNode; claro?: boolean }) {
+  return <h2 className={`titulo mb-4 text-3xl sm:text-4xl ${claro ? "text-white" : ""}`}>{children}</h2>;
+}
+
 export default function Inicio() {
-  const { config, perfil, entrega, elegirEntrega, carta } = useCliente();
+  const { config, perfil, entrega, elegirEntrega, carta, favoritos, unidades } = useCliente();
   const { categorias, productos, promos, populares, cargando } = carta;
   const [elegido, setElegido] = useState<Producto | null>(null);
+  const avisos = useAvisosApp();
+  const [verBarra, setVerBarra] = useState(false);
+  const portada = useRef<HTMLElement>(null);
 
   const grupos = useMemo(() => armarGrupos(categorias, productos, promos), [categorias, productos, promos]);
+  const enApp = useMemo(() => productos.filter((p) => p.en_app), [productos]);
 
   // Lo más pedido del último mes. Si todavía no hay ventas, los recomendados
   const masPedidos = useMemo(() => {
-    const disponibles = productos.filter((p) => p.en_app && !p.agotado);
+    const disponibles = enApp.filter((p) => !p.agotado);
     const porVentas = populares.map((id) => disponibles.find((p) => p.id === id)).filter(Boolean) as Producto[];
     const extra = disponibles.filter((p) => p.etiquetas.includes("recomendado") && !porVentas.includes(p));
     return [...porVentas, ...extra].slice(0, 6);
-  }, [productos, populares]);
+  }, [enApp, populares]);
+
+  const misFavoritos = useMemo(() => favoritos.map((id) => enApp.find((p) => p.id === id)).filter(Boolean) as Producto[], [favoritos, enApp]);
+
+  // Barra fija para pedir que aparece al bajar, mientras la carta no está a la vista
+  useEffect(() => {
+    const hero = portada.current;
+    const cartaEl = document.getElementById("carta");
+    if (!hero || !("IntersectionObserver" in window)) return;
+    let heroVisible = true;
+    let cartaVisible = false;
+    const actualizar = () => setVerBarra(!heroVisible && !cartaVisible);
+    const obs = new IntersectionObserver((entradas) => {
+      for (const e of entradas) {
+        if (e.target === hero) heroVisible = e.isIntersecting;
+        else cartaVisible = e.isIntersecting;
+      }
+      actualizar();
+    });
+    obs.observe(hero);
+    if (cartaEl) obs.observe(cartaEl);
+    return () => obs.disconnect();
+  }, [cargando]);
+
+  function irALaCarta() {
+    document.getElementById("carta")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   function elegir(t: TipoEntregaApp) {
     elegirEntrega(t);
     avisar(t === "domicilio" ? "Pedido a domicilio. Elige tus platos" : "Pedido para recoger. Elige tus platos", "info");
-    document.getElementById("carta")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    irALaCarta();
   }
+
+  const fotos = config?.fotos_lugar?.length ? config.fotos_lugar : FOTOS_DE_MUESTRA;
+  const direccion = config?.direccion ?? "";
+  const ciudad = config?.ciudad ?? "";
+  const comoLlegar = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    config?.ubicacion_lat != null && config?.ubicacion_lng != null ? `${config.ubicacion_lat},${config.ubicacion_lng}` : `Ikigai Fusion Food, ${direccion}, ${ciudad}`,
+  )}`;
+  const whatsapp = (config?.whatsapp ?? "").replace(/\D/g, "");
+  const instagram = (config?.instagram ?? "").replace(/^@/, "").trim();
 
   return (
     <div>
-      <section className="relative isolate overflow-hidden bg-tinta text-white">
+      <FranjasAvisos avisos={avisos.filter((a) => a.estilo === "franja" || a.promo)} />
+
+      <section ref={portada} className="relative isolate overflow-hidden bg-tinta text-white">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/fotos/portada2.webp" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-30" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-tinta via-tinta/70 to-tinta/20" />
-        <Rama className="pointer-events-none absolute -right-6 top-2 w-48 text-oro-claro/40 sm:w-64" />
-        <div className="mx-auto max-w-5xl px-5 pb-7 pt-8 sm:pb-10 sm:pt-12">
-          <p className="text-lg text-white/90">Hola{perfil?.nombre ? `, ${perfil.nombre.split(" ")[0]}` : ""}</p>
-          <h1 className="titulo mt-1 text-5xl sm:text-6xl">
-            ¿Qué se te <span className="dorado">antoja hoy?</span>
+        <img src="/fotos/portada2.webp" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-25" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-tinta via-tinta/75 to-tinta/30" />
+        <Rama className="pointer-events-none absolute -right-20 -top-6 -z-10 w-[22rem] opacity-50 sm:-right-10 sm:w-[30rem]" />
+        <div className="mx-auto max-w-5xl px-5 pb-8 pt-9 sm:pb-12 sm:pt-14">
+          <p className="text-base text-white/85">Hola{perfil?.nombre ? `, ${perfil.nombre.split(" ")[0]}` : ""}</p>
+          <h1 className="titulo mt-2 max-w-[15ch] text-[2.6rem] leading-[1.08] sm:text-6xl">
+            <FrasePortada frase={config?.frase_portada || "¿Qué se te antoja hoy?"} />
           </h1>
-          <p className="mt-3 flex items-center gap-2 text-sm font-semibold">
+          <p className="mt-4 flex items-center gap-2 text-sm font-semibold">
             <span className={`h-2.5 w-2.5 rounded-full ${config?.app_abierta === false ? "bg-alerta" : "animate-pulse bg-ok"}`} />
             {config?.app_abierta === false ? "Cerrado ahora" : "Recibiendo pedidos"}
+            {config?.horario && <span className="font-normal text-white/60">· {config.horario.split("\n")[0]}</span>}
           </p>
           {(config?.domicilio_activo || config?.recoger_activo) && (
-            <div className="mt-4 grid max-w-md grid-cols-2 gap-2">
+            <div className="mt-5 grid max-w-md grid-cols-2 gap-2">
               {config?.domicilio_activo && (
                 <BotonEntrega
                   activo={entrega === "domicilio"}
@@ -104,60 +169,207 @@ export default function Inicio() {
       </section>
 
       {cargando ? (
-        <Cargando texto="Cargando la carta" />
+        <EsqueletoCarta />
       ) : (
-        <div className="mx-auto max-w-5xl px-4">
-          <section id="carta" className="scroll-mt-20 pt-7">
-            <h2 className="titulo mb-4 text-4xl">Nuestra carta</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-              {grupos.map((g) => {
-                const destacado = g.slug === "combos";
-                return (
-                  <Link
-                    key={g.slug}
-                    href={`/carta/${g.slug}`}
-                    className={`group relative flex flex-col overflow-hidden rounded-3xl p-2 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] ${
-                      destacado ? "bg-tinta text-white ring-2 ring-oro" : "bg-white ring-1 ring-arena"
-                    }`}
-                  >
-                    <FotoPlato src={g.imagen} alt="" className="aspect-[4/3] w-full rounded-2xl transition duration-500 group-hover:scale-[1.03]" />
-                    <div className="flex flex-1 flex-col items-center justify-center px-1 pb-2 pt-3 text-center">
-                      <span className="font-bold leading-tight">{g.nombre}</span>
-                      <span className={`mt-0.5 text-xs ${destacado ? "text-oro-claro" : "text-humo"}`}>
-                        {destacado ? "Para compartir" : `${g.cantidad} ${g.cantidad === 1 ? "opción" : "opciones"}`}
-                      </span>
+        <>
+          <div className="mx-auto max-w-5xl px-4">
+            {misFavoritos.length > 0 && (
+              <section className="pt-7">
+                <Titulo>Tus favoritos</Titulo>
+                <div className="sin-barra -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+                  {misFavoritos.map((p) => (
+                    <div key={p.id} className="w-40 shrink-0 snap-start sm:w-48">
+                      <TarjetaProducto p={p} promo={promos[p.id]} alElegir={setElegido} />
                     </div>
-                    {g.promo > 0 && (
-                      <span className="absolute left-3 top-3 rounded-full bg-ok px-2 py-0.5 text-xs font-bold text-white shadow">-{g.promo}%</span>
-                    )}
-                  </Link>
-                );
-              })}
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section id="carta" className="scroll-mt-16 pt-7">
+              <Titulo>Nuestra carta</Titulo>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {grupos.map((g, i) => {
+                  const destacado = g.slug === "combos";
+                  return (
+                    <Revelar key={g.slug} retraso={Math.min(i, 5) * 50}>
+                      <Link
+                        href={`/carta/${g.slug}`}
+                        className={`group relative flex h-full flex-col overflow-hidden rounded-3xl p-2 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                          destacado ? "bg-tinta text-white ring-2 ring-oro" : "bg-white ring-1 ring-arena"
+                        }`}
+                      >
+                        <FotoPlato src={g.imagen} alt="" className="aspect-[4/3] w-full rounded-2xl transition duration-500 group-hover:scale-[1.03]" />
+                        <div className="flex flex-1 flex-col items-center justify-center px-1 pb-2 pt-3 text-center">
+                          <span className="font-semibold leading-tight">{g.nombre}</span>
+                          <span className={`mt-0.5 text-xs ${destacado ? "text-oro-claro" : "text-humo"}`}>
+                            {destacado ? "Para compartir" : `${g.cantidad} ${g.cantidad === 1 ? "opción" : "opciones"}`}
+                          </span>
+                        </div>
+                        {g.promo > 0 && (
+                          <span className="absolute left-3 top-3 rounded-full bg-ok px-2 py-0.5 text-xs font-bold text-white shadow">-{g.promo}%</span>
+                        )}
+                      </Link>
+                    </Revelar>
+                  );
+                })}
+              </div>
+            </section>
+
+            {masPedidos.length > 0 && (
+              <Revelar>
+                <section className="pt-10">
+                  <Titulo>Lo más pedido</Titulo>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {masPedidos.map((p) => (
+                      <TarjetaProducto key={p.id} p={p} promo={promos[p.id]} alElegir={setElegido} />
+                    ))}
+                  </div>
+                </section>
+              </Revelar>
+            )}
+          </div>
+
+          {/* Nuestra historia y lo que hacemos */}
+          <section className="relative isolate mt-14 overflow-hidden bg-tinta py-12 text-white">
+            <Rama className="pointer-events-none absolute -left-24 bottom-0 -z-10 w-[26rem] -scale-x-100 opacity-20" />
+            <div className="mx-auto max-w-5xl px-5">
+              <Revelar>
+                <p className="text-xs font-bold uppercase tracking-[0.35em] text-oro-claro">Ikigai Fusion Food</p>
+                <Titulo claro>{config?.historia_titulo || "Nuestra historia"}</Titulo>
+                {config?.historia_texto && <p className="max-w-2xl whitespace-pre-line text-base leading-relaxed text-white/80">{config.historia_texto}</p>}
+              </Revelar>
+              <Revelar retraso={120}>
+                <dl className="mt-8 grid grid-cols-3 gap-2 text-center">
+                  {[
+                    { valor: enApp.length, texto: "platos en la carta" },
+                    { valor: grupos.length, texto: "secciones" },
+                    { valor: config?.domicilio_km_max ?? 0, texto: "km de domicilio" },
+                  ].map((d) => (
+                    <div key={d.texto} className="rounded-2xl border border-white/10 bg-white/5 px-2 py-4">
+                      <dt className="sr-only">{d.texto}</dt>
+                      <dd className="titulo dorado text-4xl sm:text-5xl">
+                        <ContarHasta valor={d.valor} />
+                      </dd>
+                      <p className="mt-1 text-xs text-white/70 sm:text-sm">{d.texto}</p>
+                    </div>
+                  ))}
+                </dl>
+              </Revelar>
+              <Revelar retraso={180}>
+                <ul className="mt-8 grid gap-3 sm:grid-cols-3">
+                  {[
+                    { t: "Cocina fusión", d: "La técnica japonesa con sabores de nuestra tierra." },
+                    { t: "Hecho al momento", d: "Cada rollo se arma cuando lo pides." },
+                    { t: "En casa o en el local", d: "Te lo llevamos o pasas por él." },
+                  ].map((x) => (
+                    <li key={x.t} className="rounded-2xl border border-oro/25 p-4">
+                      <p className="font-semibold text-oro-claro">{x.t}</p>
+                      <p className="mt-1 text-sm text-white/70">{x.d}</p>
+                    </li>
+                  ))}
+                </ul>
+              </Revelar>
             </div>
           </section>
 
-          {masPedidos.length > 0 && (
-            <section className="pt-10">
-              <h2 className="titulo mb-4 text-4xl">Lo más pedido</h2>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {masPedidos.map((p) => (
-                  <TarjetaProducto key={p.id} p={p} promo={promos[p.id]} alElegir={setElegido} />
-                ))}
-              </div>
-            </section>
-          )}
+          {/* Fotos del lugar */}
+          <section className="pt-12">
+            <div className="mx-auto max-w-5xl px-4">
+              <Revelar>
+                <Titulo>El lugar</Titulo>
+              </Revelar>
+            </div>
+            <div className="sin-barra mx-auto flex max-w-5xl snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2">
+              {fotos.map((f, i) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={f + i}
+                  src={f}
+                  alt={`Ikigai, foto ${i + 1}`}
+                  loading="lazy"
+                  className={`h-56 shrink-0 snap-center rounded-3xl object-cover shadow-sm sm:h-72 ${i % 3 === 0 ? "w-[78%] sm:w-[28rem]" : "w-[62%] sm:w-80"}`}
+                />
+              ))}
+            </div>
+          </section>
 
-          <footer className="mt-12 space-y-2 border-t border-arena pt-6 text-center text-xs text-humo">
+          {/* Ubicación y contacto */}
+          <section className="mx-auto max-w-5xl px-4 pt-12">
+            <Revelar>
+              <Titulo>Visítanos</Titulo>
+              <div className="grid gap-4 sm:grid-cols-[1fr_1.2fr]">
+                <div className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-arena">
+                  <p className="text-xs font-bold uppercase tracking-widest text-humo">Dirección</p>
+                  <p className="mt-1 font-semibold">{direccion}</p>
+                  <p className="text-sm text-humo">{ciudad}</p>
+                  {config?.horario && (
+                    <>
+                      <p className="mt-4 text-xs font-bold uppercase tracking-widest text-humo">Horario</p>
+                      <p className="mt-1 whitespace-pre-line text-sm">{config.horario}</p>
+                    </>
+                  )}
+                  <div className="mt-5 grid grid-cols-2 gap-2">
+                    <a href={comoLlegar} target="_blank" rel="noreferrer" className="fondo-dorado col-span-2 rounded-xl px-4 py-3 text-center text-sm font-bold text-white">
+                      Cómo llegar
+                    </a>
+                    {whatsapp && (
+                      <a
+                        href={`https://wa.me/${whatsapp.startsWith("57") ? whatsapp : `57${whatsapp}`}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-xl bg-marmol px-3 py-2.5 text-center text-sm font-semibold"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                    {config?.telefono && (
+                      <a href={`tel:${config.telefono.replace(/\s/g, "")}`} className="rounded-xl bg-marmol px-3 py-2.5 text-center text-sm font-semibold">
+                        Llamar
+                      </a>
+                    )}
+                    {instagram && (
+                      <a
+                        href={`https://instagram.com/${instagram}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-xl bg-marmol px-3 py-2.5 text-center text-sm font-semibold"
+                      >
+                        Instagram
+                      </a>
+                    )}
+                  </div>
+                </div>
+                <MapaRestaurante direccion={direccion} ciudad={ciudad} lat={config?.ubicacion_lat} lng={config?.ubicacion_lng} />
+              </div>
+            </Revelar>
+          </section>
+
+          <footer className="mx-auto mt-12 max-w-5xl space-y-2 border-t border-arena px-4 pb-4 pt-6 text-center text-xs text-humo">
             <p>
-              Si eres alérgico a algún ingrediente como camarón, ajonjolí, maní, huevo u otro alimento, escríbelo en la nota de tu
-              pedido.
+              Si eres alérgico a algún ingrediente como camarón, ajonjolí, maní, huevo u otro alimento, escríbelo en la nota de tu pedido.
             </p>
             <p>Los precios incluyen el impuesto al consumo del {config?.impuesto_consumo ?? 8}%.</p>
             <p className="pt-4 font-semibold tracking-widest">IKIGAI FUSION FOOD</p>
           </footer>
+        </>
+      )}
+
+      {/* Barra fija para pedir en el celular */}
+      {verBarra && unidades === 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+          <button
+            type="button"
+            onClick={irALaCarta}
+            className="animar-entrada mx-auto flex w-full max-w-lg items-center justify-between rounded-2xl bg-tinta px-5 py-4 text-white shadow-2xl"
+          >
+            <span className="font-semibold">{entrega === "recoger" ? "Pedir para recoger" : "Pedir a domicilio"}</span>
+            <span className="text-sm font-bold text-oro-claro">Ver la carta ›</span>
+          </button>
         </div>
       )}
 
+      <VentanaAvisos avisos={avisos} />
       <ModalProducto producto={elegido} alCerrar={() => setElegido(null)} />
     </div>
   );

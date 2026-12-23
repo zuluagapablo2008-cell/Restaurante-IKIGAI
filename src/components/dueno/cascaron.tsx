@@ -35,6 +35,7 @@ function Marco({ children }: { children: ReactNode }) {
     { href: "/dueno", texto: "Inicio", icono: "M3 12l9-8 9 8M5 10v10h14V10" },
     { href: "/dueno/reportes", texto: "Reportes", icono: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
     { href: "/dueno/aprobaciones", texto: "Aprobar", icono: "M5 13l4 4L19 7", insignia: pendientes },
+    { href: "/dueno/avisos", texto: "Avisos", icono: "M4 10v4h3l5 4V6L7 10H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" },
     { href: "/dueno/auditoria", texto: "Auditoría", icono: "M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z" },
     ...(esDueno
       ? [

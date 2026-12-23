@@ -34,6 +34,7 @@ import PaginaAuditoria from "../src/app/dueno/auditoria/page";
 import CartaCaja from "../src/app/pos/carta/page";
 import Personal from "../src/app/dueno/personal/page";
 import Ajustes from "../src/app/dueno/ajustes/page";
+import AvisosDeLaApp from "../src/app/dueno/avisos/page";
 import Transacciones from "../src/app/pos/transacciones/page";
 import AccionCaja from "../src/app/pos/transacciones/[accion]/page";
 import Tablas from "../src/app/pos/tablas/page";
@@ -69,6 +70,7 @@ const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
   { patron: "/pos/carta", area: "pos", Pagina: CartaCaja },
   { patron: "/dueno/personal", area: "dueno", Pagina: Personal },
   { patron: "/dueno/ajustes", area: "dueno", Pagina: Ajustes },
+  { patron: "/dueno/avisos", area: "dueno", Pagina: AvisosDeLaApp },
   { patron: "/pos/transacciones", area: "pos", Pagina: Transacciones },
   { patron: "/pos/transacciones/:accion", area: "pos", Pagina: AccionCaja },
   { patron: "/pos/tablas", area: "pos", Pagina: Tablas },

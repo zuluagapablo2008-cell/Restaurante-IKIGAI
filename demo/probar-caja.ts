@@ -369,6 +369,23 @@ async function main() {
   console.log("controles de caja:", subeTope.error?.message ?? "CAMBIÓ", "|", quitaCiego.error ? "bloqueado" : "CAMBIÓ", "|", otroCaja.error?.message ?? "caja cambia lo demás", "|", topeAdmin.error?.message ?? "admin cambia el tope");
   if (!subeTope.error || !quitaCiego.error || otroCaja.error || topeAdmin.error) { fallos++; console.log("FALLA controles de caja"); }
   await admin.from("parametros").update({ valores: dc.valores }).eq("seccion", "documentos_caja");
+  // Avisos de la app: administración los crea, caja no, y el cliente solo ve los activos
+  const avCaja = await caja.from("avisos_app").insert({ titulo: "Aviso de caja" });
+  const avOk = await admin.from("avisos_app").insert({ titulo: "Hoy abrimos hasta tarde", estilo: "ventana", dias: [2], enlace: "/carta/rollos" }).select().single();
+  const avMalo = await admin.from("avisos_app").insert({ titulo: "Enlace raro", enlace: "https://otro-sitio.com" });
+  const avApagado = await admin.from("avisos_app").insert({ titulo: "Aviso apagado", activo: false }).select().single();
+  const anon = crearCliente(motor);
+  const vistos = ((await anon.from("avisos_app").select("titulo")).data as any[]) ?? [];
+  console.log("avisos:", avCaja.error ? "caja bloqueada" : "CAJA CREÓ", "|", avOk.error?.message ?? "admin crea", "|", avMalo.error ? "enlace externo bloqueado" : "ENLACE EXTERNO PASÓ", "|", "cliente ve", vistos.map((v) => v.titulo).join(", "));
+  if (!avCaja.error || avOk.error || !avMalo.error || avApagado.error || vistos.some((v) => v.titulo === "Aviso apagado") || !vistos.some((v) => v.titulo === "Hoy abrimos hasta tarde")) {
+    fallos++;
+    console.log("FALLA avisos de la app");
+  }
+  const cfgPortada = (await anon.from("configuracion").select("frase_portada, historia_texto, fotos_lugar").eq("id", 1).single()).data as any;
+  if (!cfgPortada?.frase_portada || !cfgPortada?.historia_texto || !Array.isArray(cfgPortada?.fotos_lugar)) { fallos++; console.log("FALLA portada sin datos", cfgPortada); }
+  const cajaPortada = await caja.from("configuracion").update({ frase_portada: "Frase de caja" }).eq("id", 1).select();
+  if (!cajaPortada.error && (cajaPortada.data as any[])?.length) { fallos++; console.log("FALLA caja cambió la portada"); }
+
   // cierre
   const cierre = await rpc(caja, "cerrar_caja", { p_efectivo_contado: 100000, p_declarado: { efectivo: 100000 } });
   console.log("cierre esperado/dif:", cierre.efectivo_esperado, cierre.diferencia, JSON.stringify(cierre.resumen).slice(0, 300));

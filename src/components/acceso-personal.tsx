@@ -72,8 +72,8 @@ export function AccesoPersonal({
 function Pantalla({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-tinta px-4">
-      <Rama className="pointer-events-none absolute -left-10 top-10 w-80 text-oro/25" />
-      <Rama className="pointer-events-none absolute -right-16 bottom-0 w-96 rotate-180 text-oro/15" />
+      <Rama className="pointer-events-none absolute -left-10 top-10 w-80 -scale-x-100 opacity-20" />
+      <Rama className="pointer-events-none absolute -right-16 bottom-0 w-96 opacity-15" />
       <div className="relative w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3">
           <Logo claro />

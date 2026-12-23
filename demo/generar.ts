@@ -244,6 +244,13 @@ async function main() {
      from public.categorias c where c.nombre ilike 'Rollos%' order by c.orden limit 1`,
   );
 
+  // Avisos de ejemplo en la app del cliente: una ventana al entrar y una franja
+  await db.query(
+    `insert into public.avisos_app (titulo, texto, estilo, enlace, enlace_texto, orden) values
+     ('Bienvenido a la nueva app de Ikigai', 'Pide a domicilio o para recoger, guarda tus platos favoritos y sigue tu pedido en vivo.', 'ventana', '/', 'Ver la carta', 0),
+     ('Así se ve un aviso en franja', 'El dueño lo cambia o lo quita desde su panel, en Avisos.', 'franja', null, null, 1)`,
+  );
+
   const cli = crearCliente(motor);
   await cli.auth.signUp({ email: "camila@correo.com", password: "123456", options: { data: { nombre: "Camila", apellido: "Restrepo" } } });
   const yo = (await cli.auth.getUser()).data.user!;

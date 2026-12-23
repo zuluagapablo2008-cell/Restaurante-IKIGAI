@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { avisar } from "@/components/avisos";
 import { AccesoCliente } from "@/components/cliente/acceso-cliente";
-import { BotonBebida, BotonOtroPlato, useIrABebidas } from "@/components/cliente/carta";
+import { BotonBebida, BotonOtroPlato, BotonPostre, useIrABebidas, useIrAPostres } from "@/components/cliente/carta";
+import { PestanasDeslizantes } from "@/components/cliente/detalles";
 import { MapaDireccion, useCotizacion } from "@/components/cliente/entrega";
 import { useCliente } from "@/components/cliente/proveedor";
-import { AreaTexto, Boton, Campo, Cargando, Vacio } from "@/components/ui";
+import { AreaTexto, Campo, Cargando, Vacio } from "@/components/ui";
 import { cop } from "@/lib/formato";
 import { mensajeError } from "@/lib/supabase";
 import type { MetodoPago } from "@/lib/tipos";
@@ -20,6 +21,7 @@ export default function Pedir() {
     useCliente();
   const router = useRouter();
   const irABebidas = useIrABebidas();
+  const irAPostres = useIrAPostres();
   const entrega: "domicilio" | "recoger" =
     config && !config.domicilio_activo && config.recoger_activo ? "recoger" : config && !config.recoger_activo ? "domicilio" : (elegida ?? "domicilio");
   const setEntrega = elegirEntrega;
@@ -32,7 +34,7 @@ export default function Pedir() {
   const [metodo, setMetodo] = useState<MetodoPago>("efectivo");
   const [pagaCon, setPagaCon] = useState<number | "">("");
   const [notas, setNotas] = useState("");
-  const [enviando, setEnviando] = useState(false);
+  const [fase, setFase] = useState<"listo" | "enviando" | "hecho">("listo");
 
   useEffect(() => {
     try {
@@ -93,7 +95,8 @@ export default function Pedir() {
     if (entrega === "domicilio" && direccion.trim().length < 5) return avisar("Escribe la dirección de entrega", "error");
     if (entrega === "domicilio" && barrio.trim().length < 2) return avisar("Escribe tu barrio", "error");
     if (!domicilioListo) return avisar(cot.error ?? "Espera a que se calcule el domicilio", "error");
-    setEnviando(true);
+    if (!celularValido(telefono)) return avisar("Escribe tu celular para avisarte del pedido", "error");
+    setFase("enviando");
     const { data, error } = await supabase.rpc("crear_pedido_app", {
       p_items: carrito.map((l) => ({ producto_id: l.producto_id, variante: l.variante, cantidad: l.cantidad, notas: l.notas || null })),
       p_tipo_entrega: entrega,
@@ -110,9 +113,14 @@ export default function Pedir() {
       p_bono_lluvia: lluvia > 0,
       p_barrio: entrega === "domicilio" ? barrio.trim() : null,
     });
-    setEnviando(false);
-    if (error) return avisar(mensajeError(error), "error");
+    if (error) {
+      setFase("listo");
+      return avisar(mensajeError(error), "error");
+    }
     window.localStorage.setItem(CLAVE_DATOS, JSON.stringify({ direccion, referencia, detalle, barrio }));
+    // El botón muestra el check un momento antes de pasar al seguimiento
+    setFase("hecho");
+    await new Promise((r) => setTimeout(r, 750));
     vaciar();
     router.replace(`/pedido/${data}`);
   }
@@ -128,14 +136,15 @@ export default function Pedir() {
             <>
               <section className="rounded-3xl border border-arena bg-white p-5">
                 <h2 className="mb-3 font-bold">¿Cómo lo quieres?</h2>
-                <div className="grid grid-cols-2 gap-2">
-                  {config.domicilio_activo && (
-                    <Opcion activo={entrega === "domicilio"} onClick={() => setEntrega("domicilio")} titulo="Domicilio" texto="Te lo llevamos" />
-                  )}
-                  {config.recoger_activo && (
-                    <Opcion activo={entrega === "recoger"} onClick={() => setEntrega("recoger")} titulo="Recoger" texto="Pasas por el local" />
-                  )}
-                </div>
+                <PestanasDeslizantes
+                  className="grid grid-cols-2 rounded-full bg-marmol p-1 [&>button]:py-2.5"
+                  opciones={[
+                    ...(config.domicilio_activo ? [{ valor: "domicilio" as const, texto: "Domicilio" }] : []),
+                    ...(config.recoger_activo ? [{ valor: "recoger" as const, texto: "Recoger en el local" }] : []),
+                  ]}
+                  activa={entrega}
+                  alElegir={setEntrega}
+                />
                 {entrega === "domicilio" && (
                   <div className="mt-5 space-y-5">
                     <div>
@@ -146,6 +155,7 @@ export default function Pedir() {
                         <Campo
                           aria-label="Dirección"
                           autoComplete="street-address"
+                          valido={direccionValida(direccion)}
                           value={direccion}
                           onChange={(e) => setDireccion(e.target.value)}
                           placeholder="Dirección. Ej. Calle 32B # 32C Sur-02"
@@ -153,6 +163,7 @@ export default function Pedir() {
                         />
                         <Campo
                           aria-label="Barrio"
+                          valido={barrio.trim().length >= 3}
                           value={barrio}
                           onChange={(e) => setBarrio(e.target.value)}
                           placeholder="Barrio. Ej. Zúñiga"
@@ -231,7 +242,15 @@ export default function Pedir() {
                     <span className="mb-1 block text-sm font-medium text-humo">Pedido a nombre de</span>
                     <p className="rounded-xl bg-marmol px-3 py-2.5 font-semibold">{nombreCompleto}</p>
                   </div>
-                  <Campo etiqueta="Celular" type="tel" inputMode="tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
+                  <Campo
+                    etiqueta="Celular"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    valido={celularValido(telefono)}
+                    value={telefono}
+                    onChange={(e) => setTelefono(e.target.value)}
+                  />
                 </div>
               </section>
 
@@ -297,6 +316,7 @@ export default function Pedir() {
           <div className="mt-3 space-y-2">
             <BotonOtroPlato alTocar={() => router.push("/")} />
             <BotonBebida alTocar={irABebidas} />
+            <BotonPostre alTocar={irAPostres} />
           </div>
           <div className="mt-3 space-y-1 border-t border-arena pt-3 text-sm">
             <div className="flex justify-between">
@@ -321,20 +341,55 @@ export default function Pedir() {
             </div>
           </div>
           {faltaMinimo && <p className="mt-2 text-sm text-peligro">El pedido mínimo es de {cop(config.pedido_minimo)}</p>}
-          <Boton
-            variante="oro"
-            tamano="lg"
-            className="mt-4 w-full"
+          <BotonPedir
+            fase={fase}
             disabled={!session || !config.app_abierta || faltaMinimo || !domicilioListo}
-            cargando={enviando}
             onClick={pedir}
-          >
-            {config.app_abierta ? `Hacer pedido · ${cop(total)}` : "Cerrado por ahora"}
-          </Boton>
+            texto={config.app_abierta ? `Hacer pedido · ${cop(total)}` : "Cerrado por ahora"}
+          />
           <p className="mt-2 text-center text-xs text-humo">El restaurante confirmará tu pedido en unos minutos.</p>
         </aside>
       </div>
     </div>
+  );
+}
+
+// Dirección con número de placa, como Calle 32B # 32C Sur-02
+function direccionValida(d: string) {
+  return d.trim().length >= 8 && /\d/.test(d) && /(#|n[oº°.]|\d+\s*-\s*\d+)/i.test(d);
+}
+
+function celularValido(t: string) {
+  const n = t.replace(/\D/g, "").replace(/^57(?=3\d{9}$)/, "");
+  return /^3\d{9}$/.test(n) || /^60\d{8}$/.test(n);
+}
+
+// El botón pasa a una barra de progreso mientras se envía y termina en un check
+function BotonPedir({ fase, disabled, onClick, texto }: { fase: "listo" | "enviando" | "hecho"; disabled: boolean; onClick: () => void; texto: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled || fase !== "listo"}
+      aria-live="polite"
+      className={`relative mt-4 flex h-14 w-full items-center justify-center overflow-hidden rounded-2xl font-bold text-white shadow-lg transition-colors duration-300 disabled:cursor-not-allowed ${
+        fase === "hecho" ? "bg-ok" : fase === "enviando" ? "bg-tinta" : "fondo-dorado disabled:opacity-50"
+      }`}
+    >
+      {fase === "enviando" && <span className="fondo-dorado progreso-pedido absolute inset-y-0 left-0" aria-hidden="true" />}
+      <span className="relative flex items-center gap-2">
+        {fase === "listo" && texto}
+        {fase === "enviando" && "Enviando tu pedido…"}
+        {fase === "hecho" && (
+          <>
+            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path className="check-animado" d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+            ¡Pedido enviado!
+          </>
+        )}
+      </span>
+    </button>
   );
 }
 
