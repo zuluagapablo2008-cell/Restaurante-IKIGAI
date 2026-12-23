@@ -54,14 +54,86 @@ function tamanoFrase(frase: string) {
   return `min(3.75rem, calc((100vw - 2.5rem) / ${(larga * 0.74).toFixed(2)}))`;
 }
 
+// Carrusel de fotos: se pasa deslizando, con las flechas o con los puntos
+function GaleriaSede({ fotos }: { fotos: string[] }) {
+  const pista = useRef<HTMLDivElement>(null);
+  const [actual, setActual] = useState(0);
+
+  const ir = (i: number) => {
+    const el = pista.current;
+    if (!el) return;
+    const destino = Math.max(0, Math.min(fotos.length - 1, i));
+    el.scrollTo({ left: destino * el.clientWidth, behavior: "smooth" });
+  };
+
+  const alDeslizar = () => {
+    const el = pista.current;
+    if (el) setActual(Math.round(el.scrollLeft / el.clientWidth));
+  };
+
+  const flecha = "absolute top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-xl text-tinta shadow-md transition disabled:opacity-0";
+
+  return (
+    <div>
+      <div className="relative overflow-hidden rounded-3xl bg-tinta shadow-sm">
+        <div
+          ref={pista}
+          onScroll={alDeslizar}
+          className="sin-barra flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain [touch-action:pan-x_pan-y]"
+          aria-roledescription="carrusel"
+        >
+          {fotos.map((f, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={f + i}
+              src={f}
+              alt={`Sede de Ikigai, foto ${i + 1} de ${fotos.length}`}
+              loading={i < 2 ? "eager" : "lazy"}
+              draggable={false}
+              className="aspect-[4/3] w-full shrink-0 snap-center object-cover sm:aspect-[16/8]"
+            />
+          ))}
+        </div>
+        {fotos.length > 1 && (
+          <>
+            <button type="button" aria-label="Foto anterior" onClick={() => ir(actual - 1)} disabled={actual === 0} className={`${flecha} left-3`}>
+              ‹
+            </button>
+            <button type="button" aria-label="Foto siguiente" onClick={() => ir(actual + 1)} disabled={actual >= fotos.length - 1} className={`${flecha} right-3`}>
+              ›
+            </button>
+            <span className="absolute bottom-3 right-3 rounded-full bg-tinta/70 px-2.5 py-1 text-xs font-semibold text-white">
+              {actual + 1} de {fotos.length}
+            </span>
+          </>
+        )}
+      </div>
+      {fotos.length > 1 && (
+        <div className="mt-3 flex justify-center gap-2">
+          {fotos.map((f, i) => (
+            <button
+              key={f + i}
+              type="button"
+              aria-label={`Ver foto ${i + 1}`}
+              aria-current={i === actual}
+              onClick={() => ir(i)}
+              className={`h-2 rounded-full transition-all ${i === actual ? "w-6 bg-oro" : "w-2 bg-arena"}`}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FrasePortada({ frase }: { frase: string }) {
   const limpia = frase.trim();
   const corte = limpia.lastIndexOf(" ");
-  if (corte < 0) return <span className="dorado">{limpia}</span>;
+  if (corte < 0) return <span className="dorado frase-dorada">{limpia}</span>;
   return (
     <>
       <span className="text-white">{limpia.slice(0, corte)} </span>
-      <span className="dorado">{limpia.slice(corte + 1)}</span>
+      <span className="dorado frase-dorada">{limpia.slice(corte + 1)}</span>
     </>
   );
 }
@@ -139,7 +211,7 @@ export default function Inicio() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/fotos/portada2.webp" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-25" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-tinta via-tinta/75 to-tinta/30" />
-        <Rama className="pointer-events-none absolute -right-20 -top-6 -z-10 w-[22rem] opacity-50 sm:-right-10 sm:w-[30rem]" />
+        <Rama className="pointer-events-none absolute -bottom-10 -right-24 -z-10 w-[17rem] opacity-25 sm:-right-10 sm:bottom-auto sm:-top-6 sm:w-[30rem] sm:opacity-45" />
         <div className="mx-auto max-w-5xl px-5 pb-8 pt-9 sm:pb-12 sm:pt-14">
           <p className="text-base text-white/85">Hola{perfil?.nombre ? `, ${perfil.nombre.split(" ")[0]}` : ""}</p>
           <h1 className="titulo mt-2 max-w-[16ch] sm:max-w-[22ch] leading-[1.1] [overflow-wrap:anywhere]" style={{ fontSize: tamanoFrase(frase) }}>
@@ -280,25 +352,12 @@ export default function Inicio() {
             </div>
           </section>
 
-          {/* Fotos del lugar */}
-          <section className="pt-12">
-            <div className="mx-auto max-w-5xl px-4">
-              <Revelar>
-                <Titulo>El lugar</Titulo>
-              </Revelar>
-            </div>
-            <div className="sin-barra mx-auto flex max-w-5xl snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2">
-              {fotos.map((f, i) => (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={f + i}
-                  src={f}
-                  alt={`Ikigai, foto ${i + 1}`}
-                  loading="lazy"
-                  className={`h-56 shrink-0 snap-center rounded-3xl object-cover shadow-sm sm:h-72 ${i % 3 === 0 ? "w-[78%] sm:w-[28rem]" : "w-[62%] sm:w-80"}`}
-                />
-              ))}
-            </div>
+          {/* Fotos de la sede */}
+          <section className="mx-auto max-w-5xl px-4 pt-12">
+            <Revelar>
+              <Titulo>Nuestra sede</Titulo>
+            </Revelar>
+            <GaleriaSede fotos={fotos} />
           </section>
 
           {/* Ubicación y contacto */}

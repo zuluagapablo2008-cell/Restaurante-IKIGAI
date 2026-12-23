@@ -34,7 +34,7 @@ con la opción "Agregar a la pantalla de inicio".
 - Tipografía propia del cliente: Gotu en los títulos, Cormorant Garamond en los nombres
   de los platos y Jost en el texto. El logo y la rama del fondo salen de la carta impresa
 - La portada es completa: primero la carta y el domicilio, luego Lo más pedido, Tus
-  favoritos, Nuestra historia con números que cuentan, fotos del lugar y Visítanos con
+  favoritos, Nuestra historia con números que cuentan, Nuestra sede con un carrusel de fotos y Visítanos con
   mapa, horario, Cómo llegar, WhatsApp e Instagram. El dueño edita la frase, la historia,
   el horario, las redes y las fotos en Ajustes, Portada de la app. La frase sale en
   blanco y la última palabra en dorado

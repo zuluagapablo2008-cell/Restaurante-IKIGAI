@@ -94,6 +94,11 @@ body {
   line-height: 1.15;
   font-weight: 400;
 }
+/* Palabra dorada de la frase: más clara y con sombra para que se lea sobre la foto y la rama */
+.app-cliente .frase-dorada {
+  background-image: linear-gradient(135deg, #e9d3a4 0%, #d8bd8a 45%, #c9a56c 100%);
+  filter: drop-shadow(0 2px 10px rgb(0 0 0 / 0.85)) drop-shadow(0 0 2px rgb(0 0 0 / 0.6));
+}
 /* Nombre de los platos: serif clásica, como una carta impresa */
 .app-cliente .nombre-plato {
   font-family: var(--font-plato-cliente), Georgia, serif;
