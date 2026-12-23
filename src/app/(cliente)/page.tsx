@@ -48,6 +48,12 @@ function BotonEntrega({
 }
 
 // La frase va en blanco y solo la última palabra en dorado
+// El tamaño se ajusta a la palabra más larga para que nunca se salga en el celular
+function tamanoFrase(frase: string) {
+  const larga = Math.max(...frase.trim().split(/\s+/).map((p) => p.length), 6);
+  return `min(3.75rem, calc((100vw - 2.5rem) / ${(larga * 0.74).toFixed(2)}))`;
+}
+
 function FrasePortada({ frase }: { frase: string }) {
   const limpia = frase.trim();
   const corte = limpia.lastIndexOf(" ");
@@ -66,6 +72,7 @@ function Titulo({ children, claro = false }: { children: React.ReactNode; claro?
 
 export default function Inicio() {
   const { config, perfil, entrega, elegirEntrega, carta, favoritos, unidades } = useCliente();
+  const frase = config?.frase_portada || "Lo extraordinario está en el detalle";
   const { categorias, productos, promos, populares, cargando } = carta;
   const [elegido, setElegido] = useState<Producto | null>(null);
   const avisos = useAvisosApp();
@@ -135,8 +142,8 @@ export default function Inicio() {
         <Rama className="pointer-events-none absolute -right-20 -top-6 -z-10 w-[22rem] opacity-50 sm:-right-10 sm:w-[30rem]" />
         <div className="mx-auto max-w-5xl px-5 pb-8 pt-9 sm:pb-12 sm:pt-14">
           <p className="text-base text-white/85">Hola{perfil?.nombre ? `, ${perfil.nombre.split(" ")[0]}` : ""}</p>
-          <h1 className="titulo mt-2 max-w-[15ch] text-[2.6rem] leading-[1.08] sm:text-6xl">
-            <FrasePortada frase={config?.frase_portada || "¿Qué se te antoja hoy?"} />
+          <h1 className="titulo mt-2 max-w-[16ch] sm:max-w-[22ch] leading-[1.1] [overflow-wrap:anywhere]" style={{ fontSize: tamanoFrase(frase) }}>
+            <FrasePortada frase={frase} />
           </h1>
           <p className="mt-4 flex items-center gap-2 text-sm font-semibold">
             <span className={`h-2.5 w-2.5 rounded-full ${config?.app_abierta === false ? "bg-alerta" : "animate-pulse bg-ok"}`} />

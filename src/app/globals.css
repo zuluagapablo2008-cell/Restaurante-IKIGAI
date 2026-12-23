@@ -90,9 +90,16 @@ body {
 }
 .app-cliente .titulo {
   font-family: var(--font-titulo-cliente), var(--font-titulo);
-  letter-spacing: 0.01em;
-  line-height: 1.12;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
   font-weight: 400;
+}
+/* Nombre de los platos: serif clásica, como una carta impresa */
+.app-cliente .nombre-plato {
+  font-family: var(--font-plato-cliente), Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.1;
 }
 
 /* Botón que se aprieta al tocarlo */

@@ -89,7 +89,7 @@ export function PortadaApp({
         cargando={guardando}
         onClick={() =>
           guardar({
-            frase_portada: frase || "¿Qué se te antoja hoy?",
+            frase_portada: frase || "Lo extraordinario está en el detalle",
             historia_titulo: cfg.historia_titulo?.trim() || "Nuestra historia",
             historia_texto: cfg.historia_texto?.trim() || null,
             horario: cfg.horario?.trim() || null,

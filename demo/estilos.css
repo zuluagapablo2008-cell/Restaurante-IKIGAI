@@ -6,7 +6,8 @@
   --font-cuerpo: "Montserrat";
   --font-titulo-ikigai: "Bebas Neue";
   --font-logo-ikigai: "Josefin Sans";
-  --font-titulo-cliente: "Shojumaru";
+  --font-titulo-cliente: "Gotu";
+  --font-plato-cliente: "Cormorant Garamond";
   --font-cuerpo-cliente: "Jost";
 }
 html, body { margin: 0; height: 100%; overflow: hidden; }

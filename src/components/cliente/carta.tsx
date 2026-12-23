@@ -166,7 +166,7 @@ export function TarjetaProducto({ p, promo, alElegir }: { p: Producto; promo?: n
           {p.agotado && <span className="absolute inset-x-0 bottom-0 bg-peligro/90 py-1 text-center text-xs font-bold text-white">Agotado</span>}
         </div>
         <div className="flex flex-1 flex-col p-3">
-          <p className="line-clamp-2 text-sm font-bold leading-tight">{p.nombre}</p>
+          <p className="nombre-plato line-clamp-2 text-[17px]">{p.nombre}</p>
           <div className="mt-1">
             <Etiquetas p={p} />
           </div>
@@ -216,7 +216,7 @@ export function PlatoCarta({
     >
       <button type="button" onClick={() => alAbrir(p)} disabled={p.agotado} className="flex-1 text-left">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="font-bold uppercase leading-tight tracking-wide">{p.nombre}</h3>
+          <h3 className="nombre-plato text-xl">{p.nombre}</h3>
           {!p.precio_medio && (
             <span className="shrink-0 text-right">
               <span className="block font-bold text-oro-oscuro">{cop(precioConPromo(p.precio, promo))}</span>
@@ -306,7 +306,7 @@ export function ModalProducto({ producto, alCerrar }: { producto: Producto | nul
     >
       <FotoPlato src={producto.imagen_url} alt="" className="-mx-5 -mt-5 mb-4 h-56 w-[calc(100%+2.5rem)] max-w-none sm:rounded-t-3xl" />
       <div className="flex items-start justify-between gap-3">
-        <h2 className="titulo text-3xl">{producto.nombre}</h2>
+        <h2 className="nombre-plato text-3xl">{producto.nombre}</h2>
         <button onClick={alCerrar} className="text-2xl leading-none text-humo" aria-label="Cerrar">
           ×
         </button>

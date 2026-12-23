@@ -99,7 +99,7 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
                 <li key={l.clave} className="flex items-center gap-3 py-3">
                   <FotoPlato src={l.imagen_url} alt="" className="h-12 w-12 shrink-0 rounded-xl" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">
+                    <p className="nombre-plato truncate text-base">
                       {l.nombre}
                       {l.variante === "medio" ? " · ½" : ""}
                     </p>
@@ -158,7 +158,7 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
             <li key={l.clave} className="flex items-center gap-3 py-3">
               <FotoPlato src={l.imagen_url} alt="" className="h-12 w-12 shrink-0 rounded-xl" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">
+                <p className="nombre-plato text-base">
                   {l.nombre}
                   {l.variante === "medio" ? " · ½ rollo" : ""}
                 </p>

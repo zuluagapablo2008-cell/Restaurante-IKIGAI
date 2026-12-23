@@ -304,10 +304,10 @@ export default function Pedir() {
                     +
                   </button>
                 </div>
-                <span className="min-w-0 flex-1">
+                <span className="nombre-plato min-w-0 flex-1 text-base">
                   {l.nombre}
                   {l.variante === "medio" ? " · ½" : ""}
-                  {l.notas && <span className="block text-xs text-humo">{l.notas}</span>}
+                  {l.notas && <span className="block text-xs font-normal text-humo [font-family:var(--font-cuerpo-cliente)]">{l.notas}</span>}
                 </span>
                 <span className="font-semibold">{cop(l.precio * l.cantidad)}</span>
               </li>

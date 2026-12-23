@@ -31,8 +31,8 @@ con la opción "Agregar a la pantalla de inicio".
 - Rollo entero o medio rollo, notas por plato y promociones que se aplican solas:
   porcentaje o lleva y paga menos como el 2x1, cobrando el más caro o el más barato
 - En computador el pedido se ve en un panel a la derecha cuando ya tiene algo
-- Tipografía propia del cliente: Shojumaru en los títulos, con trazo de pincel japonés,
-  y Jost en el texto. El logo y la rama del fondo salen de la carta impresa
+- Tipografía propia del cliente: Gotu en los títulos, Cormorant Garamond en los nombres
+  de los platos y Jost en el texto. El logo y la rama del fondo salen de la carta impresa
 - La portada es completa: primero la carta y el domicilio, luego Lo más pedido, Tus
   favoritos, Nuestra historia con números que cuentan, fotos del lugar y Visítanos con
   mapa, horario, Cómo llegar, WhatsApp e Instagram. El dueño edita la frase, la historia,
