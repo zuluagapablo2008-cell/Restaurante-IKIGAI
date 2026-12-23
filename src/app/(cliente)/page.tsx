@@ -71,7 +71,8 @@ function GaleriaSede({ fotos }: { fotos: string[] }) {
     if (el) setActual(Math.round(el.scrollLeft / el.clientWidth));
   };
 
-  const flecha = "absolute top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-xl text-tinta shadow-md transition disabled:opacity-0";
+  // En el celular no hay flechas: se desliza con el dedo y la flecha no le roba el toque a la foto
+  const flecha = "absolute top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 place-items-center sm:grid rounded-full bg-white/90 text-xl text-tinta shadow-md transition disabled:opacity-0";
 
   return (
     <div>
@@ -102,8 +103,9 @@ function GaleriaSede({ fotos }: { fotos: string[] }) {
             <button type="button" aria-label="Foto siguiente" onClick={() => ir(actual + 1)} disabled={actual >= fotos.length - 1} className={`${flecha} right-3`}>
               ›
             </button>
-            <span className="absolute bottom-3 right-3 rounded-full bg-tinta/70 px-2.5 py-1 text-xs font-semibold text-white">
+            <span className="pointer-events-none absolute bottom-3 right-3 rounded-full bg-tinta/70 px-2.5 py-1 text-xs font-semibold text-white">
               {actual + 1} de {fotos.length}
+              <span className="sm:hidden"> · Desliza ›</span>
             </span>
           </>
         )}
