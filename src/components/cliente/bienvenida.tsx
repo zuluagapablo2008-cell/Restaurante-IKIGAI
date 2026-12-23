@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { avisar } from "@/components/avisos";
 import { Boton, Campo, LogoIkigai, Rama } from "@/components/ui";
 import { mensajeError } from "@/lib/supabase";
-import { AccesoCliente } from "./acceso-cliente";
+import { AccesoCliente, CasillasConsentimiento } from "./acceso-cliente";
 import { useCliente } from "./proveedor";
 
 function Fondo({ children }: { children: ReactNode }) {
@@ -70,6 +70,50 @@ export function CompletarPerfil() {
           <Campo etiqueta="Apellido" autoComplete="family-name" value={apellido} onChange={(e) => setApellido(e.target.value)} required minLength={2} maxLength={60} disabled={!!perfil?.apellido} />
         </div>
         <p className="text-xs text-humo">Tu nombre queda registrado en tu cuenta y no se puede cambiar después.</p>
+        <Boton type="submit" variante="oro" tamano="lg" className="w-full" cargando={enviando}>
+          Continuar
+        </Boton>
+        <button type="button" onClick={salir} className="w-full text-center text-sm text-humo underline">
+          Salir
+        </button>
+      </form>
+    </Fondo>
+  );
+}
+
+// Para cuentas creadas antes de los términos, o cuando cambian de versión
+export function AceptarTerminos() {
+  const { supabase, perfil, recargarPerfil, salir } = useCliente();
+  const [acepta, setAcepta] = useState(false);
+  const [promociones, setPromociones] = useState(!!perfil?.acepta_promociones);
+  const [enviando, setEnviando] = useState(false);
+  const actualizacion = !!perfil?.acepto_terminos_at;
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!acepta) return avisar("Para seguir acepta los términos y la política de privacidad", "error");
+    setEnviando(true);
+    const { error } = await supabase.rpc("guardar_consentimiento", { p_acepta_terminos: true, p_promociones: promociones });
+    if (error) {
+      setEnviando(false);
+      return avisar(mensajeError(error), "error");
+    }
+    await recargarPerfil();
+    setEnviando(false);
+  }
+
+  return (
+    <Fondo>
+      <form onSubmit={guardar} className="space-y-4 rounded-3xl border border-arena bg-white p-5">
+        <div>
+          <p className="text-lg font-bold">{actualizacion ? "Actualizamos nuestros términos" : `Hola, ${perfil?.nombre ?? ""}`}</p>
+          <p className="mt-1 text-sm text-humo">
+            {actualizacion
+              ? "Léelos y acéptalos para seguir pidiendo en la app."
+              : "Antes de seguir, lee y acepta los términos y la política de privacidad de la app."}
+          </p>
+        </div>
+        <CasillasConsentimiento acepta={acepta} setAcepta={setAcepta} promociones={promociones} setPromociones={setPromociones} />
         <Boton type="submit" variante="oro" tamano="lg" className="w-full" cargando={enviando}>
           Continuar
         </Boton>

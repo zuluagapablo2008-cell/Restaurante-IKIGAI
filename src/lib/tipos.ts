@@ -14,6 +14,9 @@ export interface Perfil {
   telefono: string | null;
   activo: boolean;
   created_at: string;
+  acepto_terminos_at?: string | null;
+  version_terminos?: string | null;
+  acepta_promociones?: boolean;
 }
 
 export interface Configuracion {
@@ -45,6 +48,10 @@ export interface Configuracion {
   instagram?: string | null;
   whatsapp?: string | null;
   fotos_lugar?: string[];
+  razon_social?: string | null;
+  nit?: string | null;
+  correo_contacto?: string | null;
+  version_terminos?: string;
 }
 
 export interface AvisoApp {

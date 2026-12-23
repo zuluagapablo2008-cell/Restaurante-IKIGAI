@@ -82,6 +82,20 @@ export function PortadaApp({
           onChange={(e) => set({ horario: e.target.value })}
         />
         <Campo etiqueta="WhatsApp" type="tel" inputMode="tel" placeholder="3001234567" value={cfg.whatsapp ?? ""} onChange={(e) => set({ whatsapp: e.target.value })} />
+        <div className="sm:col-span-2 mt-2">
+          <h3 className="text-sm font-bold">Datos legales</h3>
+          <p className="text-xs text-humo">Salen en los términos y condiciones y en la política de privacidad, como responsable de los datos de los clientes.</p>
+        </div>
+        <Campo etiqueta="Razón social del RUT" maxLength={120} value={cfg.razon_social ?? ""} onChange={(e) => set({ razon_social: e.target.value })} />
+        <Campo etiqueta="NIT con dígito de verificación" placeholder="900123456-7" maxLength={20} value={cfg.nit ?? ""} onChange={(e) => set({ nit: e.target.value })} />
+        <Campo
+          className="sm:col-span-2"
+          etiqueta="Correo para clientes y datos personales"
+          type="email"
+          maxLength={120}
+          value={cfg.correo_contacto ?? ""}
+          onChange={(e) => set({ correo_contacto: e.target.value })}
+        />
       </div>
       <Boton
         variante="oro"
@@ -95,6 +109,9 @@ export function PortadaApp({
             horario: cfg.horario?.trim() || null,
             instagram: cfg.instagram?.trim() || null,
             whatsapp: cfg.whatsapp?.trim() || null,
+            razon_social: cfg.razon_social?.trim() || null,
+            nit: cfg.nit?.trim() || null,
+            correo_contacto: cfg.correo_contacto?.trim() || null,
           })
         }
       >

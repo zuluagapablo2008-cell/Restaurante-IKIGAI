@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Boton, Cargando, LogoIkigai, Modal } from "@/components/ui";
 import { cop } from "@/lib/formato";
-import { Bienvenida, CompletarPerfil } from "./bienvenida";
+import { AceptarTerminos, Bienvenida, CompletarPerfil } from "./bienvenida";
 import { BotonBebida, BotonOtroPlato, BotonPostre, FotoPlato, useIrABebidas, useIrALaCarta, useIrAPostres } from "./carta";
 import { useCliente } from "./proveedor";
 
@@ -22,6 +22,21 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
   // En computador el panel del pedido solo sale cuando ya hay algo pedido
   const conPanel = (ruta === "/" || ruta.startsWith("/carta")) && carrito.length > 0;
 
+  // Los textos legales se pueden leer siempre, con cuenta o sin ella
+  const enLegal = ruta === "/terminos" || ruta === "/privacidad";
+  if (enLegal && !session && !cargandoSesion) {
+    return (
+      <div className="app-cliente min-h-screen bg-marmol">
+        <header className="border-b border-arena bg-white/95 px-4 py-1.5">
+          <Link href="/" aria-label="Inicio" className="inline-block">
+            <LogoIkigai className="h-12 w-auto" />
+          </Link>
+        </header>
+        {children}
+      </div>
+    );
+  }
+
   // Sin cuenta con nombre y apellido no se entra a la app
   if (cargandoSesion || (session && !perfil)) {
     return (
@@ -32,6 +47,9 @@ export function MarcoCliente({ children }: { children: ReactNode }) {
   }
   if (!session) return <Bienvenida />;
   if (perfil && perfil.rol === "cliente" && (!perfil.nombre || !perfil.apellido)) return <CompletarPerfil />;
+  // Sin aceptar los términos vigentes no se sigue, salvo para leerlos
+  const terminosAlDia = !!perfil?.acepto_terminos_at && (!config?.version_terminos || perfil?.version_terminos === config.version_terminos);
+  if (perfil && perfil.rol === "cliente" && !terminosAlDia && !enLegal) return <AceptarTerminos />;
 
   return (
     <div className="app-cliente min-h-screen bg-marmol">

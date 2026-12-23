@@ -22,6 +22,8 @@ import Pedir from "../src/app/(cliente)/pedir/page";
 import SeguimientoPedido from "../src/app/(cliente)/pedido/[id]/page";
 import MisPedidos from "../src/app/(cliente)/mis-pedidos/page";
 import Cuenta from "../src/app/(cliente)/cuenta/page";
+import Terminos from "../src/app/(cliente)/terminos/page";
+import Privacidad from "../src/app/(cliente)/privacidad/page";
 import PaginaMesas from "../src/app/pos/page";
 import PaginaPedido from "../src/app/pos/pedido/[id]/page";
 import PaginaDomicilios from "../src/app/pos/domicilios/page";
@@ -58,6 +60,8 @@ const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
   { patron: "/pedido/:id", area: "cliente", Pagina: SeguimientoPedido },
   { patron: "/mis-pedidos", area: "cliente", Pagina: MisPedidos },
   { patron: "/cuenta", area: "cliente", Pagina: Cuenta },
+  { patron: "/terminos", area: "cliente", Pagina: Terminos },
+  { patron: "/privacidad", area: "cliente", Pagina: Privacidad },
   { patron: "/pos", area: "pos", Pagina: PaginaMesas },
   { patron: "/pos/pedido/:id", area: "pos", Pagina: PaginaPedido },
   { patron: "/pos/domicilios", area: "pos", Pagina: PaginaDomicilios },

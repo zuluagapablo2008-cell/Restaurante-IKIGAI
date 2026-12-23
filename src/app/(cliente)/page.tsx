@@ -7,6 +7,7 @@ import { FranjasAvisos, useAvisosApp, VentanaAvisos } from "@/components/cliente
 import { armarGrupos, FotoPlato, ModalProducto, TarjetaProducto } from "@/components/cliente/carta";
 import { ContarHasta, EsqueletoCarta, Revelar } from "@/components/cliente/detalles";
 import { MapaRestaurante } from "@/components/cliente/entrega";
+import { EnlacesLegales } from "@/components/cliente/legal";
 import { useCliente, type TipoEntregaApp } from "@/components/cliente/proveedor";
 import { Rama } from "@/components/ui";
 import type { Producto } from "@/lib/tipos";
@@ -418,6 +419,7 @@ export default function Inicio() {
               Si eres alérgico a algún ingrediente como camarón, ajonjolí, maní, huevo u otro alimento, escríbelo en la nota de tu pedido.
             </p>
             <p>Los precios incluyen el impuesto al consumo del {config?.impuesto_consumo ?? 8}%.</p>
+            <EnlacesLegales className="pt-3 text-sm" />
             <p className="pt-4 font-semibold tracking-widest">IKIGAI FUSION FOOD</p>
           </footer>
         </>

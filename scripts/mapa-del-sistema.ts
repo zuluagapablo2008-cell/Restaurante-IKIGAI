@@ -301,7 +301,7 @@ const preguntas: Fila[] = [
   ["Domicilios", "¿Hasta cuántos km llevan domicilio? Más allá el pedido entra con aviso de revisar la dirección"],
   ["App", "¿Cuál frase de bienvenida va en la portada? Sale en blanco con la última palabra en dorado"],
   ["App", "Historia del restaurante, fotos del lugar, horario, WhatsApp e Instagram para la portada"],
-  ["Legal", "Razón social, NIT, correo y celular para los términos y la política de privacidad"],
+  ["Legal", "Razón social, NIT y correo de contacto. Se llenan en Ajustes, Portada de la app, Datos legales, y salen solos en los términos y la privacidad"],
   ["Legal", "Si la dirección está mal o nadie recibe, ¿se cobra el domicilio? ¿Cuánto plazo hay para reclamar un pedido?"],
   ["Caja", "¿Hay más de una caja abierta al mismo tiempo?"],
   ["Caja", "Tope de egresos que el cajero puede hacer solo. Hoy está en 200.000"],

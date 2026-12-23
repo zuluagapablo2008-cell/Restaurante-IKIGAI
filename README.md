@@ -42,6 +42,15 @@ con la opción "Agregar a la pantalla de inicio".
   portada o ventanas que salen una vez al día al entrar, por días y fechas, con un botón
   a una sección de la carta. La promoción lleva y paga del día, como el 2x1 de los
   martes, sale sola al entrar
+- Términos y condiciones y política de privacidad en /terminos y /privacidad, con
+  enlaces al pie de la portada y en Mi cuenta. Se pueden leer sin cuenta
+- Al crear la cuenta hay que marcar la casilla de aceptación, y los textos se leen ahí
+  mismo. La base guarda la fecha del servidor y la versión aceptada como prueba de la
+  autorización de la Ley 1581. Las cuentas que ya existían, o las de antes de un cambio
+  de versión, deben aceptarlos al volver a entrar. El cliente no puede escribir esa fecha
+- Recibir promociones es una casilla aparte y opcional, y se cambia en Mi cuenta
+- La razón social, el NIT y el correo de contacto que salen en los textos se llenan en
+  Ajustes, Portada de la app, en Datos legales
 - Detalles de movimiento: botones que se aprietan, carga con brillo, el plato vuela al
   pedido y el contador rebota, barra fija para pedir en el celular, check al escribir
   bien la dirección, el barrio y el celular, pestañas que se deslizan, números que

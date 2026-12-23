@@ -4,13 +4,15 @@ import { useEffect, useState } from "react";
 import { avisar } from "@/components/avisos";
 import { AccesoCliente } from "@/components/cliente/acceso-cliente";
 import { useCliente } from "@/components/cliente/proveedor";
-import { Boton, Campo, Cargando } from "@/components/ui";
+import { EnlacesLegales } from "@/components/cliente/legal";
+import { Boton, Campo, Cargando, Interruptor } from "@/components/ui";
 import { mensajeError } from "@/lib/supabase";
 
 export default function Cuenta() {
-  const { supabase, session, perfil, cargandoSesion, salir } = useCliente();
+  const { supabase, session, perfil, cargandoSesion, salir, recargarPerfil } = useCliente();
   const [telefono, setTelefono] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [cambiandoPromos, setCambiandoPromos] = useState(false);
 
   useEffect(() => {
     if (!perfil) return;
@@ -36,6 +38,15 @@ export default function Cuenta() {
     avisar("Datos guardados");
   }
 
+  async function cambiarPromociones(v: boolean) {
+    setCambiandoPromos(true);
+    const { error } = await supabase.rpc("guardar_consentimiento", { p_acepta_terminos: true, p_promociones: v });
+    if (!error) await recargarPerfil();
+    setCambiandoPromos(false);
+    if (error) return avisar(mensajeError(error), "error");
+    avisar(v ? "Te avisaremos de nuestras promociones" : "Ya no te enviaremos promociones");
+  }
+
   return (
     <div className="mx-auto max-w-md px-4 py-6">
       <h1 className="titulo mb-4 text-4xl">Mi cuenta</h1>
@@ -51,6 +62,22 @@ export default function Cuenta() {
           Guardar
         </Boton>
       </form>
+      <div className="mt-4 space-y-3 rounded-3xl border border-arena bg-white p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="font-semibold">Recibir promociones</p>
+            <p className="text-xs text-humo">Lo puedes cambiar cuando quieras.</p>
+          </div>
+          <Interruptor activo={!!perfil?.acepta_promociones} alCambiar={cambiarPromociones} disabled={cambiandoPromos} />
+        </div>
+        {perfil?.acepto_terminos_at && (
+          <p className="text-xs text-humo">
+            Aceptaste los términos y la política de privacidad el{" "}
+            {new Date(perfil.acepto_terminos_at).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" })}.
+          </p>
+        )}
+        <EnlacesLegales className="justify-start text-sm" />
+      </div>
       <p className="mt-4 text-center text-xs text-humo">Tu cuenta queda guardada en este celular.</p>
       <Boton
         variante="fantasma"

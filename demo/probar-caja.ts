@@ -14,7 +14,7 @@ async function main() {
   }
   await db.exec(fs.readFileSync("supabase/seed.sql", "utf8"));
   const motor = new Motor(db);
-  for (const [u, rol] of [["admin", "admin"], ["caja", "cajero"], ["laura", "mesero"]]) await motor.crearUsuario(`${u}@${DOM}`, "123456", { rol, usuario: u }, { nombre: u });
+  for (const [u, rol] of [["admin", "admin"], ["caja", "cajero"], ["laura", "mesero"], ["daniel", "dueno"]]) await motor.crearUsuario(`${u}@${DOM}`, "123456", { rol, usuario: u }, { nombre: u });
   const entrar = async (u: string) => { const c = crearCliente(motor); await c.auth.signInWithPassword({ email: `${u}@${DOM}`, password: "123456" }); return c; };
   const admin = await entrar("admin"), caja = await entrar("caja"), laura = await entrar("laura");
   let fallos = 0;
@@ -385,6 +385,43 @@ async function main() {
   if (!cfgPortada?.frase_portada || !cfgPortada?.historia_texto || !Array.isArray(cfgPortada?.fotos_lugar)) { fallos++; console.log("FALLA portada sin datos", cfgPortada); }
   const cajaPortada = await caja.from("configuracion").update({ frase_portada: "Frase de caja" }).eq("id", 1).select();
   if (!cajaPortada.error && (cajaPortada.data as any[])?.length) { fallos++; console.log("FALLA caja cambió la portada"); }
+
+  // Términos y privacidad: la aceptación queda con fecha del servidor y el cliente no la puede falsear
+  const clienteLina = crearCliente(motor);
+  await clienteLina.auth.signInAnonymously({ options: { data: { nombre: "Lina", apellido: "Prueba", acepta_terminos: "true", acepta_promociones: "true" } } });
+  const pLina = (await clienteLina.from("perfiles").select("acepto_terminos_at, version_terminos, acepta_promociones").single()).data as any;
+  const sinAceptar = crearCliente(motor);
+  await sinAceptar.auth.signInAnonymously({ options: { data: { nombre: "Tomás", apellido: "Prueba" } } });
+  const pTomas = (await sinAceptar.from("perfiles").select("acepto_terminos_at, acepta_promociones").single()).data as any;
+  const rechazo = await sinAceptar.rpc("guardar_consentimiento", { p_acepta_terminos: false, p_promociones: true });
+  const acepta = await sinAceptar.rpc("guardar_consentimiento", { p_acepta_terminos: true, p_promociones: false });
+  const falsea = await clienteLina.from("perfiles").update({ acepto_terminos_at: "2020-01-01T00:00:00Z" } as any).not("id", "is", null).select();
+  const quitaPromos = (await clienteLina.rpc("guardar_consentimiento", { p_acepta_terminos: true, p_promociones: false })).data as any;
+  console.log(
+    "consentimiento:",
+    pLina?.acepto_terminos_at ? "Lina aceptó" : "LINA SIN FECHA",
+    "|",
+    pTomas?.acepto_terminos_at ? "TOMÁS QUEDÓ ACEPTADO" : "Tomás pendiente",
+    "|",
+    rechazo.error ? "no sigue sin aceptar" : "SIGUIÓ SIN ACEPTAR",
+    "|",
+    acepta.error?.message ?? "acepta después",
+    "|",
+    falsea.error || !(falsea.data as any[])?.length ? "no puede falsear la fecha" : "FALSEÓ LA FECHA",
+  );
+  if (
+    !pLina?.acepto_terminos_at || pLina.version_terminos !== "2026-12-23" || pLina.acepta_promociones !== true ||
+    pTomas?.acepto_terminos_at || pTomas?.acepta_promociones !== false ||
+    !rechazo.error || acepta.error || !(acepta.data as any)?.acepto_terminos_at ||
+    (!falsea.error && (falsea.data as any[])?.length) || quitaPromos?.acepta_promociones !== false
+  ) {
+    fallos++;
+    console.log("FALLA consentimiento", JSON.stringify({ pLina, pTomas, a: acepta.data, quitaPromos }));
+  }
+  const daniel = await entrar("daniel");
+  const datosLegales = await daniel.from("configuracion").update({ razon_social: "Ikigai Fusion Food SAS", nit: "900123456-7", correo_contacto: "hola@ejemplo.co" }).eq("id", 1).select();
+  const correoMalo = await daniel.from("configuracion").update({ correo_contacto: "no-es-correo" }).eq("id", 1);
+  if (datosLegales.error || !(datosLegales.data as any[])?.length || !correoMalo.error) { fallos++; console.log("FALLA datos legales", JSON.stringify({ e: datosLegales.error, n: (datosLegales.data as any[])?.length, m: correoMalo.error?.message, yo: (await daniel.auth.getUser()).data?.user?.email, rol: (await daniel.from("perfiles").select("rol").limit(1)).data })); }
 
   // cierre
   const cierre = await rpc(caja, "cerrar_caja", { p_efectivo_contado: 100000, p_declarado: { efectivo: 100000 } });
