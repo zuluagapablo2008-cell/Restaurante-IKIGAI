@@ -14,7 +14,7 @@ import type { Producto } from "@/lib/tipos";
 
 // Fotos reales de la sede. Se usan mientras el dueño no suba las suyas y se
 // muestran en un orden distinto en cada visita para que se vea variado
-const FOTOS_SEDE = Array.from({ length: 7 }, (_, i) => `/fotos/sede-${i + 1}.webp`);
+const FOTOS_SEDE = Array.from({ length: 6 }, (_, i) => `/fotos/sede-${i + 1}.webp`);
 
 function barajar<T>(lista: T[]): T[] {
   const copia = [...lista];
