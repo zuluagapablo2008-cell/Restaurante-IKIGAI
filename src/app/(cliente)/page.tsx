@@ -62,7 +62,7 @@ function BotonEntrega({
 // El tamaño se ajusta a la palabra más larga para que nunca se salga en el celular
 function tamanoFrase(frase: string) {
   const larga = Math.max(...frase.trim().split(/\s+/).map((p) => p.length), 6);
-  return `min(3.75rem, calc((100vw - 2.5rem) / ${(larga * 0.74).toFixed(2)}))`;
+  return `min(3.75rem, calc((100cqw - 2.5rem) / ${(larga * 0.74).toFixed(2)}))`;
 }
 
 // Carrusel de fotos: se pasa deslizando, con las flechas o con los puntos

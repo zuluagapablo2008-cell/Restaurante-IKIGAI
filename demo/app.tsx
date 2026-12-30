@@ -10,6 +10,7 @@ import { alImprimir, type Ticket } from "./shims/impresion";
 import { clienteDemo, establecerMotor, getSupabase } from "./shims/supabase";
 
 import { Avisos, avisar } from "../src/components/avisos";
+import { LogoIkigai } from "../src/components/ui";
 import { EstacionImpresion } from "../src/components/pos/estacion-impresion";
 import { CascaronPOS } from "../src/components/pos/cascaron";
 import { CascaronDueno } from "../src/components/dueno/cascaron";
@@ -90,6 +91,19 @@ const RUTAS: { patron: string; area: AreaApp; Pagina: ComponentType }[] = [
   { patron: "/pos/dian", area: "pos", Pagina: DocumentosDian },
 ];
 
+// En un computador la app del cliente se muestra dentro de un celular
+function usePantallaGrande() {
+  const consulta = "(min-width: 900px) and (min-height: 560px)";
+  const [grande, setGrande] = useState(() => window.matchMedia(consulta).matches);
+  useEffect(() => {
+    const m = window.matchMedia(consulta);
+    const cambio = () => setGrande(m.matches);
+    m.addEventListener("change", cambio);
+    return () => m.removeEventListener("change", cambio);
+  }, []);
+  return grande;
+}
+
 function buscarRuta(ruta: string) {
   const partes = ruta.split("?")[0].split("/").filter(Boolean);
   for (const r of RUTAS) {
@@ -130,6 +144,7 @@ function Demo() {
   const [verGuia, setVerGuia] = useState(true);
   const encontrada = useMemo(() => buscarRuta(ruta), [ruta]);
   const barraDemo = useRef<HTMLDivElement>(null);
+  const pantallaGrande = usePantallaGrande();
 
   // La pantalla de pedido mide su alto con la ventana; se le descuenta la barra de la demo
   useEffect(() => {
@@ -218,12 +233,40 @@ function Demo() {
             Guía
           </button>
         </div>
-        <div ref={lienzo} className="relative min-h-0 flex-1 overflow-y-auto">
-          {contenido}
-        </div>
+        {area === "cliente" && pantallaGrande ? (
+          // En computador la app del cliente se ve dentro de un celular
+          <div className="escenario-celular relative flex min-h-0 flex-1 items-center justify-center gap-16 overflow-hidden px-6 py-4">
+            <div className="hidden max-w-xs text-white xl:block">
+              <LogoIkigai className="h-24 w-auto" />
+              <p className="mt-6 text-2xl font-semibold leading-snug">La app de domicilios de Ikigai</p>
+              <p className="mt-3 text-sm leading-relaxed text-white/60">Así la ve el cliente en su celular. Pide a domicilio o para recoger, sigue su pedido y chatea con el restaurante.</p>
+            </div>
+            <div className="marco-celular">
+              <div className="pantalla-celular">
+                <div className="barra-estado" aria-hidden>
+                  <span>9:41</span>
+                  <span className="isla" />
+                  <span className="iconos-estado">
+                    <svg viewBox="0 0 18 12" className="h-3 w-[18px]" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
+                    <svg viewBox="0 0 26 12" className="h-3 w-[26px]" fill="none" stroke="currentColor"><rect x="0.5" y="0.5" width="22" height="11" rx="3" opacity=".5" /><rect x="2" y="2" width="17" height="8" rx="1.8" fill="currentColor" stroke="none" /><rect x="24" y="4" width="1.6" height="4" rx=".8" fill="currentColor" stroke="none" opacity=".5" /></svg>
+                  </span>
+                </div>
+                <div ref={lienzo} className="lienzo-celular">
+                  {contenido}
+                </div>
+                <span className="indicador-inicio" aria-hidden />
+                <Avisos />
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div ref={lienzo} className="relative min-h-0 flex-1 overflow-y-auto">
+            {contenido}
+          </div>
+        )}
       </div>
       <EstacionOculta />
-      <Avisos />
+      {!(area === "cliente" && pantallaGrande) && <Avisos />}
 
       {verGuia && (
         <Hoja alCerrar={() => setVerGuia(false)} titulo="Cómo probar la demostración">

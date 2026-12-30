@@ -58,6 +58,12 @@ await esbuild.build({
 }
 
 execSync(`npx @tailwindcss/cli -i demo/estilos.css -o ${path.join(dist, "app.css")} --minify`, { stdio: "inherit" });
+// Los anchos sm, md, lg y xl pasan de la ventana al contenedor más cercano: el
+// body en la demo normal y la pantalla del celular en la app del cliente
+{
+  const css = path.join(dist, "app.css");
+  fs.writeFileSync(css, fs.readFileSync(css, "utf8").replace(/@media \(min-width:(\d+(?:\.\d+)?rem)\)/g, "@container (min-width:$1)"));
+}
 
 const pg = path.join(raiz, "node_modules", "@electric-sql", "pglite", "dist");
 fs.copyFileSync(path.join(pg, "pglite.wasm"), path.join(dist, "pglite.wasm"));
