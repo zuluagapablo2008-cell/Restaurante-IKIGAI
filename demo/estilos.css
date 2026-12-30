@@ -72,6 +72,11 @@ body { container-type: inline-size; }
 .lienzo-celular::-webkit-scrollbar { display: none; }
 .lienzo-celular .min-h-screen,
 .lienzo-celular .min-h-\[100dvh\] { min-height: 100%; }
+/* La pantalla del pedido del mesero mide su alto con la pantalla del celular */
+.lienzo-celular .h-\[calc\(100dvh-60px\)\] {
+  /* 66 del encabezado del mesero y 16 de margen sobre la rayita de inicio */
+  height: calc(var(--alto-lienzo, 740px) - 82px) !important;
+}
 .indicador-inicio {
   pointer-events: none;
   position: absolute;

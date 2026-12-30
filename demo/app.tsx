@@ -199,6 +199,16 @@ function Demo() {
   }, [encontrada.area]);
 
   const { Pagina, area, params } = encontrada;
+  // En computador el cliente y el mesero se ven dentro de un celular
+  const enCelular = pantallaGrande && (area === "cliente" || (area === "pos" && vista === "mesero"));
+  // Alto de la pantalla del celular, para la pantalla del pedido del mesero
+  useEffect(() => {
+    const el = lienzo.current;
+    if (!enCelular || !el) return;
+    const medir = new ResizeObserver(() => document.documentElement.style.setProperty("--alto-lienzo", `${el.clientHeight}px`));
+    medir.observe(el);
+    return () => medir.disconnect();
+  }, [enCelular]);
   const pagina = <Pagina key={ruta} />;
   let contenido: ReactNode;
   if (area === "cliente")
@@ -233,13 +243,25 @@ function Demo() {
             Guía
           </button>
         </div>
-        {area === "cliente" && pantallaGrande ? (
-          // En computador la app del cliente se ve dentro de un celular
+        {enCelular ? (
           <div className="escenario-celular relative flex min-h-0 flex-1 items-center justify-center gap-16 overflow-hidden px-6 py-4">
             <div className="hidden max-w-xs text-white xl:block">
               <LogoIkigai className="h-24 w-auto" />
-              <p className="mt-6 text-2xl font-semibold leading-snug">La app de domicilios de Ikigai</p>
-              <p className="mt-3 text-sm leading-relaxed text-white/60">Así la ve el cliente en su celular. Pide a domicilio o para recoger, sigue su pedido y chatea con el restaurante.</p>
+              {area === "cliente" ? (
+                <>
+                  <p className="mt-6 text-2xl font-semibold leading-snug">La app de domicilios de Ikigai</p>
+                  <p className="mt-3 text-sm leading-relaxed text-white/60">
+                    Así la ve el cliente en su celular. Pide a domicilio o para recoger, sigue su pedido y chatea con el restaurante.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-6 text-2xl font-semibold leading-snug">La app de los meseros</p>
+                  <p className="mt-3 text-sm leading-relaxed text-white/60">
+                    Así la usa el mesero en su celular. Abre mesas, toma el pedido, lo manda a cocina y marca quién atiende para las propinas.
+                  </p>
+                </>
+              )}
             </div>
             <div className="marco-celular">
               <div className="pantalla-celular">
@@ -266,7 +288,7 @@ function Demo() {
         )}
       </div>
       <EstacionOculta />
-      {!(area === "cliente" && pantallaGrande) && <Avisos />}
+      {!enCelular && <Avisos />}
 
       {verGuia && (
         <Hoja alCerrar={() => setVerGuia(false)} titulo="Cómo probar la demostración">
