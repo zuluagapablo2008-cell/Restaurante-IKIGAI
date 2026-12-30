@@ -145,6 +145,7 @@ function Demo() {
   const encontrada = useMemo(() => buscarRuta(ruta), [ruta]);
   const barraDemo = useRef<HTMLDivElement>(null);
   const pantallaGrande = usePantallaGrande();
+  const [verEnPC, setVerEnPC] = useState(false);
 
   // La pantalla de pedido mide su alto con la ventana; se le descuenta la barra de la demo
   useEffect(() => {
@@ -200,7 +201,8 @@ function Demo() {
 
   const { Pagina, area, params } = encontrada;
   // En computador el cliente y el mesero se ven dentro de un celular
-  const enCelular = pantallaGrande && (area === "cliente" || (area === "pos" && vista === "mesero"));
+  const appDeCelular = area === "cliente" || (area === "pos" && vista === "mesero");
+  const enCelular = pantallaGrande && !verEnPC && appDeCelular;
   // Alto de la pantalla del celular, para la pantalla del pedido del mesero
   useEffect(() => {
     const el = lienzo.current;
@@ -236,6 +238,24 @@ function Demo() {
             </button>
           ))}
           <span className="flex-1" />
+          {pantallaGrande && appDeCelular && (
+            <div className="flex shrink-0 rounded-xl bg-white/10 p-1 text-sm font-semibold" role="group" aria-label="Cómo ver la app">
+              <button
+                onClick={() => setVerEnPC(false)}
+                aria-pressed={!verEnPC}
+                className={`rounded-lg px-3 py-1 transition ${!verEnPC ? "fondo-dorado text-white" : "text-white/70 hover:text-white"}`}
+              >
+                Celular
+              </button>
+              <button
+                onClick={() => setVerEnPC(true)}
+                aria-pressed={verEnPC}
+                className={`rounded-lg px-3 py-1 transition ${verEnPC ? "fondo-dorado text-white" : "text-white/70 hover:text-white"}`}
+              >
+                PC
+              </button>
+            </div>
+          )}
           <button onClick={() => setVerImpresora(true)} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/15">
             Impresora{tickets.length ? ` · ${tickets.length}` : ""}
           </button>
