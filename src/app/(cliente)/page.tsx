@@ -12,8 +12,18 @@ import { useCliente, type TipoEntregaApp } from "@/components/cliente/proveedor"
 import { Rama } from "@/components/ui";
 import type { Producto } from "@/lib/tipos";
 
-// Mientras el dueño no suba fotos del lugar se usan las de la carta
-const FOTOS_DE_MUESTRA = ["/fotos/portada.webp", "/fotos/portada2.webp", "/fotos/especialidades.webp", "/fotos/autor.webp", "/fotos/nigiris.webp"];
+// Fotos reales de la sede. Se usan mientras el dueño no suba las suyas y se
+// muestran en un orden distinto en cada visita para que se vea variado
+const FOTOS_SEDE = Array.from({ length: 7 }, (_, i) => `/fotos/sede-${i + 1}.webp`);
+
+function barajar<T>(lista: T[]): T[] {
+  const copia = [...lista];
+  for (let i = copia.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copia[i], copia[j]] = [copia[j], copia[i]];
+  }
+  return copia;
+}
 
 function BotonEntrega({
   activo,
@@ -197,7 +207,13 @@ export default function Inicio() {
     irALaCarta();
   }
 
-  const fotos = config?.fotos_lugar?.length ? config.fotos_lugar : FOTOS_DE_MUESTRA;
+  // El orden se baraja después de cargar, así el servidor y el navegador muestran lo mismo al inicio
+  const [fotosSede, setFotosSede] = useState(FOTOS_SEDE);
+  useEffect(() => {
+    const t = setTimeout(() => setFotosSede(barajar(FOTOS_SEDE)), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const fotos = config?.fotos_lugar?.length ? config.fotos_lugar : fotosSede;
   const direccion = config?.direccion ?? "";
   const ciudad = config?.ciudad ?? "";
   const comoLlegar = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -312,13 +328,13 @@ export default function Inicio() {
             )}
           </div>
 
-          {/* Nuestra historia y lo que hacemos */}
+          {/* Quiénes somos y lo que hacemos */}
           <section className="relative isolate mt-14 overflow-hidden bg-tinta py-12 text-white">
             <Rama className="pointer-events-none absolute -left-24 bottom-0 -z-10 w-[26rem] -scale-x-100 opacity-20" />
             <div className="mx-auto max-w-5xl px-5">
               <Revelar>
                 <p className="text-xs font-bold uppercase tracking-[0.35em] text-oro-claro">Ikigai Fusion Food</p>
-                <Titulo claro>{config?.historia_titulo || "Nuestra historia"}</Titulo>
+                <Titulo claro>{config?.historia_titulo || "Quiénes somos"}</Titulo>
                 {config?.historia_texto && <p className="max-w-2xl whitespace-pre-line text-base leading-relaxed text-white/80">{config.historia_texto}</p>}
               </Revelar>
               <Revelar retraso={120}>

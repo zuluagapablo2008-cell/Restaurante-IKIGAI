@@ -12,7 +12,7 @@
 -- ---------------------------------------------------------------------
 alter table public.configuracion
   add column if not exists frase_portada text not null default 'Lo extraordinario está en el detalle',
-  add column if not exists historia_titulo text not null default 'Nuestra historia',
+  add column if not exists historia_titulo text not null default 'Quiénes somos',
   add column if not exists historia_texto text default
     'Ikigai es cocina fusión en Envigado. Mezclamos la tradición japonesa con los sabores de nuestra tierra. Cada plato se prepara al momento, con producto fresco y mucho detalle.',
   add column if not exists horario text,

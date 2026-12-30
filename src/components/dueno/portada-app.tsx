@@ -64,11 +64,11 @@ export function PortadaApp({
           )}
           <p className="mt-1 text-xs text-humo">Sale en blanco y la última palabra en dorado.</p>
         </div>
-        <Campo etiqueta="Título de la historia" maxLength={60} value={cfg.historia_titulo ?? ""} onChange={(e) => set({ historia_titulo: e.target.value })} />
+        <Campo etiqueta="Título de la sección" maxLength={60} value={cfg.historia_titulo ?? ""} onChange={(e) => set({ historia_titulo: e.target.value })} />
         <Campo etiqueta="Instagram" placeholder="@ikigaifusionfood" value={cfg.instagram ?? ""} onChange={(e) => set({ instagram: e.target.value })} />
         <AreaTexto
           className="sm:col-span-2"
-          etiqueta="Nuestra historia"
+          etiqueta="Texto de Quiénes somos"
           maxLength={1500}
           rows={5}
           value={cfg.historia_texto ?? ""}
@@ -104,7 +104,7 @@ export function PortadaApp({
         onClick={() =>
           guardar({
             frase_portada: frase || "Lo extraordinario está en el detalle",
-            historia_titulo: cfg.historia_titulo?.trim() || "Nuestra historia",
+            historia_titulo: cfg.historia_titulo?.trim() || "Quiénes somos",
             historia_texto: cfg.historia_texto?.trim() || null,
             horario: cfg.horario?.trim() || null,
             instagram: cfg.instagram?.trim() || null,
